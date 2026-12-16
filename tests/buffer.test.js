@@ -75,6 +75,10 @@ test('300-second ring wraps in order and trims oversized blocks from the front',
   assert.equal(data.readInt16LE(298_000 * 32 - 2), 16384);
   assert.equal(data.readInt16LE(298_000 * 32), 32767);
   assert.equal(data.readInt16LE(data.length - 2), 32767);
+  const tail3 = buffer.extract(3);
+  assert.equal(tail3.range.durationMs, 3000);
+  assert.equal(tail3.range.startMs, 299_000);
+  assert.deepEqual(pcm(tail3.wav), data.subarray(-3000 * 32));
 
   // This block begins with an extra millisecond, while the write head is
   // already offset. The old ring and that extra prefix must both be absent.
@@ -94,6 +98,38 @@ test('300-second ring wraps in order and trims oversized blocks from the front',
   assert.equal(data.readInt16LE(0), 16384); // Already exported clips are frozen.
   buffer.clear();
   assert.equal(buffer.latest(), null);
+});
+
+test('manual snapshots keep whole milliseconds at the tail without changing the preset window', () => {
+  const buffer = new ClipBuffer(5);
+  assert.equal(buffer.extract(), null);
+  buffer.push(new Float32Array(15).fill(-1), 0.9375);
+  assert.equal(buffer.extract(), null);
+  buffer.push(samples(1, 1), 1.9375);
+  const first = buffer.extract(1);
+  assert.equal(first.range.durationMs, 1);
+  assert.equal(first.range.endMs - first.range.startMs, 1);
+  assert.equal(pcm(first.wav).length, 32);
+  assert.equal(pcm(first.wav).readInt16LE(), 32767);
+  buffer.push(samples(2499, 0.25), 2500.9375);
+  buffer.clock({ atMs: 2501, mediaTime: 12, rate: 1.5 });
+  assert.equal(buffer.latest(), null);
+  assert.equal(buffer.bufferedMs, 2500.9375);
+  assert.equal(buffer.extract().range.durationMs, 2500);
+  assert.deepEqual(buffer.extract(300), buffer.extract());
+  const clip = buffer.extract(2);
+  assert.deepEqual(clip.range, {
+    startMs: 501, endMs: 2501, durationMs: 2000, segment: 1,
+    mediaStart: 9, mediaEnd: 12, rate: 1.5
+  });
+  assert.equal(clip.wav.byteLength, wavBytes(2));
+  assert.equal(pcm(clip.wav).readInt16LE(), 8192);
+  assert.equal(buffer.latest(), null);
+  buffer.clear();
+  assert.equal(buffer.extract(), null);
+  assert.equal(pcm(first.wav).readInt16LE(), 32767);
+  for (const value of [null, '5', -1, 0, 1.5, 301, NaN, Infinity])
+    assert.throws(() => buffer.extract(value), RangeError);
 });
 
 test('exports exactly the last five seconds as a mono 16 kHz PCM16 WAV', () => {

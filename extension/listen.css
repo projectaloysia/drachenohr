@@ -17,3 +17,8 @@ a { color: var(--mint); text-underline-offset: 3px; }
 #deadline { color: var(--muted); margin: 0; }
 #deny { color: #d2dfe7; }
 #choose, #approve { margin-top: 12px; }
+#tail { width: 78px; padding: 5px 8px; font: inherit; border: 1px solid #3c626d; border-radius: 6px; background: #122939; }
+#sessionStop { margin-left: auto; padding: 6px 12px; border-radius: 8px; color: var(--amber); background: #352b22; }
+#sessionExtract { margin-top: 10px; }
+#confirmEach { margin: 0; accent-color: var(--mint); }
+#skip { margin-top: 8px; }

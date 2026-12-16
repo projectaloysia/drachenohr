@@ -5,11 +5,10 @@
   if (window.top !== window || location.origin !== 'https://chatgpt.com') return;
   const runtime = chrome.runtime;
   const marker = '[[DRACHENOHR:LISTEN]]';
-  const prompt = '我在当前对话启用了龙之耳。需要听其他标签页的声音时，请另起一行单独写 ' +
-    marker + '，不要加引号、标点或代码块，然后等我选择时长并发来录音。收到录音后再分析，' +
-    '如果无法听音请如实说明。无需听音时请不要复述这个标记。';
-  const instruction = '（龙之耳已开启。仅在需要听其他标签页的声音时，另起一行单独输出 ' +
-    marker + '，不要用引号、标点或代码块，等我发来录音后再分析。其他时候请勿复述标记。）';
+  const instruction = '（龙之耳已开启。需要听其他标签页时，优先请求开始录音 [[DRACHENOHR:START]]。' +
+    '录音中或停止后可提取全部缓存 [[DRACHENOHR:EXTRACT]] 或最近 N 秒（1–300，如 [[DRACHENOHR:EXTRACT:2]]）。' +
+    '停止录音 [[DRACHENOHR:STOP]]。只保留最近 5 分钟，停止不提取，提取不停止。定时录音可用 ' + marker +
+    '。每次回复只发一条所需指令，独占一行，不加引号、标点或代码块。收到录音后再分析，无法听音请如实说明。无需操作时勿复述指令。）';
   const editorSelector = '#prompt-textarea, [data-testid="composer-text-input"][contenteditable="true"]';
   const chatPath = path => /^\/(?:c\/[^/]+|g\/[^/]+(?:\/(?:c\/[^/]+|project))?)?\/?$/.test(path);
   const visible = element => element?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
@@ -81,7 +80,8 @@
     return el;
   }
   const launcher = button(root, '', () => toggle(panel.hidden), 'launcher');
-  launcher.title = '龙之耳 · 听取其他标签页的声音';
+  const defaultTitle = '龙之耳 · 听取其他标签页的声音';
+  launcher.title = defaultTitle;
   launcher.setAttribute('aria-label', '龙之耳');
   launcher.setAttribute('aria-expanded', 'false');
   for (const h of [8, 16, 22, 12, 6]) add(launcher, 'i').style.height = h + 'px';
@@ -107,13 +107,22 @@
     explanation.textContent = !globalListening
       ? '在 Chrome 工具栏点击龙之耳，开启「全局唤听」，新老对话都能自动带上说明。也可只为本对话复制指令。'
       : !armed ? '本对话已暂停唤听。新对话仍会自动开启。'
-      : '全局唤听已开启。输入时会自动补充说明，已发过的对话会跳过。确认录音后，录满自动加入草稿。';
+      : '已开启全局唤听。输入时自动补充一次说明。你确认共享后，可让 ChatGPT 分别请求录音、停止和提取。';
   }
   const copyButton = button(panel, '复制唤听指令', copy, 'copy');
   const fallback = add(panel, 'textarea');
   fallback.setAttribute('aria-label', '唤听指令');
   fallback.readOnly = fallback.hidden = true;
-  button(panel, '选择时长并听音', () => request('manual'), 'listen');
+  button(panel, '开始按需录音', () => {
+    navigate();
+    if (!/\/c\//.test(route) && !last('user')) {
+      toggle(false);
+      return say('请先在新对话发送首条消息，例如「帮我开始录音」。');
+    }
+    arm(true);
+    request('manual', 'start');
+  }, 'listen');
+  button(panel, '选择时长并听音', () => request('manual'), 'copy');
   add(panel, 'small', '只尝试添加附件，消息由你发送。');
   const revokeButton = button(panel, '撤销持续授权', revoke, 'revoke');
   const toast = add(root, 'div', '', 'toast');
@@ -146,12 +155,12 @@
     arm(true);
     const here = route;
     try {
-      await navigator.clipboard.writeText(prompt);
+      await navigator.clipboard.writeText(instruction);
       if (here !== location.pathname) return;
       toggle(false);
       say('本对话已开启唤听。请把指令粘贴到输入框并发送。');
     } catch {
-      fallback.value = prompt;
+      fallback.value = instruction;
       fallback.hidden = false;
       fallback.select();
       say('请手动复制选中的指令，粘贴到对话中并发送。');
@@ -179,7 +188,8 @@
   function hasInstruction() {
     for (const row of document.querySelectorAll('[data-message-author-role="user"]')) {
       const text = row.textContent;
-      if (text.includes(marker) && /龙之耳|drachenohr/i.test(text.replaceAll(marker, ''))) return true;
+      if (text.includes('[[DRACHENOHR:START]]') && text.includes('[[DRACHENOHR:EXTRACT]]') &&
+          text.includes('[[DRACHENOHR:STOP]]') && text.includes('龙之耳')) return true;
     }
     return false;
   }
@@ -226,7 +236,7 @@
     }
     if (!text.trim()) return;
     offered = true;
-    if (text.includes(marker) || hasInstruction()) return;
+    if (text.includes(marker) || text.includes('[[DRACHENOHR:START]]') || hasInstruction()) return;
     let paragraph;
     if (plain) {
       if (input.maxLength >= 0 && text.length + 2 + instruction.length > input.maxLength) {
@@ -296,6 +306,7 @@
   function arm(on) {
     armed = on;
     if (!on) withdraw();
+    if (!on || !pending?.sessionMode) launcher.title = defaultTitle;
     endTurn();
     for (const event of ['keydown', 'click', 'submit']) {
       if (on) document.addEventListener(event, beginTurn, true);
@@ -320,6 +331,7 @@
     composing = false;
     if (!opening) offered = false;
     route = next;
+    launcher.title = defaultTitle;
     refresh();
     pending = null;
     toast.hidden = true;
@@ -353,21 +365,27 @@
       readSettings();
     }
   });
-  async function request(reason) {
+  async function request(reason, action, seconds) {
     navigate();
     if ((document.hidden && reason !== 'assistant') || sending || !chatPath(route)) return;
-    if (!editor()) return say('请先打开一个可输入消息的 ChatGPT 对话。');
-    if (reason === 'assistant' && (!armed || Date.now() - lastRequest < 3000)) return;
+    if (action !== 'stop' && !editor()) return say('请先打开一个可输入消息的 ChatGPT 对话。');
+    const control = action === 'stop' || action === 'extract';
+    if (reason === 'assistant' && (!armed || (!control && Date.now() - lastRequest < 3000))) return;
+    if (control && (!pending?.sessionMode || pending.route !== route || Date.now() >= pending.expires))
+      return say('当前对话没有按需录音，请先请求开始。');
     if (!runtime.id) return say('扩展已更新，请刷新对话。');
     endTurn();
     toggle(false);
-    const ticket = { route, expires: Date.now() + 15 * 60_000 };
+    if (!control && pending?.sessionMode && pending.expires > Date.now())
+      return say('录音会话已经打开。可直接请求停止或提取，换来源请先关闭录音窗。');
+    const ticket = control ? pending : { route, sessionMode: action === 'start', expires: Date.now() + 15 * 60_000 };
     const previous = pending;
     pending = ticket;
     sending = true;
-    lastRequest = Date.now();
+    if (!control) lastRequest = Date.now();
     try {
       const result = await runtime.sendMessage({ target: 'web', type: 'request', reason, route,
+        ...(action ? { action } : {}), ...(seconds !== undefined ? { seconds } : {}),
         ...(document.hidden ? { background: true } : {}) });
       if (result?.ok !== true) throw new Error(result?.error || '未能打开龙之耳，请刷新对话。');
     } catch (error) {
@@ -417,26 +435,44 @@
     const reply = last('assistant');
     if (!user || !reply || identity(user) === turn.previousUser || identity(reply) === turn.previousReply ||
         !(user.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING) || !visible(reply)) return;
-    const lines = text => text.split('\n').some(line => line.trim() === marker);
-    const rendered = reply.innerText;
-    if (!rendered.includes(marker) || !(lines(rendered) || lines(reply.textContent))) return;
-    if ([...reply.querySelectorAll('pre,code,kbd,blockquote,button,a,[aria-hidden="true"]')]
-      .some(el => el.textContent.includes(marker))) return;
-    // Recheck the line after streaming text has had time to settle.
-    if (turn.candidate !== identity(reply)) {
+    if (visible(document.querySelector('[data-testid="stop-button"]')) ||
+        reply.matches('.result-streaming') || reply.querySelector('.result-streaming')) {
+      schedule();
+      return;
+    }
+    const tokens = reply.innerText.match(/\[\[DRACHENOHR:[^\]\n]*\]\]/g);
+    if (tokens?.length !== 1) return;
+    const token = tokens[0];
+    const match = /^\[\[DRACHENOHR:(LISTEN|START|STOP|EXTRACT(?::[1-9]\d{0,2})?)\]\]$/.exec(token);
+    if (!match) return;
+    const [name, count] = match[1].split(':');
+    if (Number(count) > 300) return;
+    const ownLine = text => text.split('\n').some(line => line.trim() === token);
+    if (!ownLine(reply.innerText) && !ownLine(reply.textContent)) return;
+    if ([...reply.querySelectorAll('pre,code,kbd,blockquote,button,a,[aria-hidden="true"],[hidden]')]
+      .some(el => el.textContent.includes(token))) return;
+    if ([...reply.querySelectorAll('*')].some(el => el.textContent.includes(token) &&
+        !visible(el) && getComputedStyle(el).display !== 'contents')) return;
+    // Streaming can replace the command in place. Recheck both the reply and
+    // the exact command before acting on this turn.
+    if (turn.candidate !== identity(reply) || turn.token !== token) {
       turn.candidate = identity(reply);
+      turn.token = token;
       schedule();
       return;
     }
     endTurn();
-    request('assistant');
+    request('assistant', name === 'LISTEN' ? undefined : name.toLowerCase(), count && Number(count));
   }
 
   // Plain content scripts cannot statically import duration.js. Check the
   // allowed sizes before allocating memory or touching the draft.
-  function decodeWav(data, range) {
+  function decodeWav(data, range, sessionMode) {
     const duration = range?.durationMs;
-    if (!Number.isInteger(duration) || ![5, 15, 30, 60, 120, 180, 300].includes(duration / 1000))
+    if (!Number.isInteger(duration) || (sessionMode
+      ? duration < 1 || duration > 300_000 || !Number.isSafeInteger(range.startMs) ||
+        range.startMs < 0 || !Number.isSafeInteger(range.endMs) || range.endMs - range.startMs !== duration
+      : ![5, 15, 30, 60, 120, 180, 300].includes(duration / 1000)))
       throw new Error('录音时长无效。');
     const length = 44 + duration * 32; // 16 samples/ms, mono PCM16.
     if (typeof data !== 'string' || data.length !== Math.ceil(length / 3) * 4)
@@ -464,11 +500,11 @@
     return wav;
   }
 
-  function deliver(data, range) {
+  function deliver(data, range, sessionMode) {
     const input = editor();
     if (!input || input.matches('[disabled], [aria-disabled="true"]'))
       throw new Error('没有找到可用的输入框，请下载 WAV 后手动添加。');
-    const wav = decodeWav(data, range);
+    const wav = decodeWav(data, range, sessionMode);
     const transfer = new DataTransfer();
     transfer.items.add(new File([wav], 'Drachenohr-' + Date.now() + '.wav', { type: 'audio/wav' }));
     const form = input.closest('form');
@@ -497,15 +533,23 @@
     if (message.route !== route || !chatPath(route)) return reply({ error: '对话已切换，请重新请求。' });
     if (message.type === 'ping') return reply({ ok: true });
     if (message.type === 'notice') {
+      if (message.sessionMode && pending?.sessionMode) {
+        if (message.state === 'closed') {
+          pending = null;
+          launcher.title = defaultTitle;
+        } else if (message.state === 'recording') launcher.title = '龙之耳 · 正在录音';
+        else if (message.state === 'stopped') launcher.title = '龙之耳 · 已停止，可提取';
+      }
       if (typeof message.text === 'string') say(message.text);
       return reply({ ok: true });
     }
     if (message.type !== 'deliver') return;
-    if (!pending || pending.route !== route || Date.now() >= pending.expires)
+    if (!pending || pending.route !== route || Date.now() >= pending.expires ||
+        pending.sessionMode !== !!message.sessionMode)
       return reply({ error: '原请求已失效，请重新请求。' });
-    pending = null;
+    if (!pending.sessionMode) pending = null;
     try {
-      deliver(message.data, message.range);
+      deliver(message.data, message.range, !!message.sessionMode);
       reply({ ok: true });
     } catch (error) {
       say(error.message);

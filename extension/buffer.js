@@ -1,11 +1,11 @@
-import { DEFAULT_SECONDS, isDuration } from './duration.js';
+import { DEFAULT_SECONDS, DURATIONS, isDuration } from './duration.js';
 
 const HZ = 16_000;
 const MAX_CLOCK_SKEW_MS = 1_500;
 
 // Encode from the oldest sample forward, including the wrap around the ring.
-function encodeWav(ring, oldest) {
-  const wav = new Uint8Array(44 + ring.length * 2);
+function encodeWav(ring, oldest, count) {
+  const wav = new Uint8Array(44 + count * 2);
   const view = new DataView(wav.buffer);
   const tag = (at, text) => wav.set(new TextEncoder().encode(text), at);
   tag(0, 'RIFF');
@@ -20,7 +20,7 @@ function encodeWav(ring, oldest) {
   view.setUint16(34, 16, true);
   tag(36, 'data');
   view.setUint32(40, wav.length - 44, true);
-  for (let i = 0; i < ring.length; i++) {
+  for (let i = 0; i < count; i++) {
     const x = Math.max(-1, Math.min(1, ring[(oldest + i) % ring.length]));
     view.setInt16(44 + i * 2, Math.round(x * (x < 0 ? 32768 : 32767)), true);
   }
@@ -104,8 +104,19 @@ export class ClipBuffer {
 
   latest() {
     if (this.#count < this.#samples.length) return null;
+    return this.extract();
+  }
+
+  // Manual snapshots can be shorter than a preset. Keep the newest complete
+  // milliseconds and leave the live write head and playback clock untouched.
+  extract(seconds = DURATIONS.at(-1)) {
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > DURATIONS.at(-1))
+      throw new RangeError('请选择 1 至 300 之间的整数秒。');
+    const durationMs = Math.min(seconds * 1000, Math.floor(this.bufferedMs));
+    if (!durationMs) return null;
+    const count = durationMs * HZ / 1000;
+    const oldest = (this.#next + this.#samples.length - count) % this.#samples.length;
     const endMs = Math.round(this.#endMs);
-    const durationMs = this.bufferedMs;
     const startMs = endMs - durationMs;
     const range = {
       startMs, endMs, durationMs, segment: this.#segment,
@@ -118,6 +129,6 @@ export class ClipBuffer {
       range.mediaEnd = Math.max(0, mediaEnd);
       range.rate = clock.rate;
     }
-    return { wav: encodeWav(this.#samples, this.#next), range };
+    return { wav: encodeWav(this.#samples, oldest, count), range };
   }
 }

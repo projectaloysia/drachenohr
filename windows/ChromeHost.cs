@@ -3,20 +3,23 @@ using System.IO;
 using System.Security.Cryptography;
 using Microsoft.Win32;
 
-// Only the installer may migrate a stock 0.2.x registration. The
+// Only the installer may migrate a stock registration. The
 // assistant can toggle its own registration but cannot take over another.
 internal static class ChromeHost
 {
     const string HostKey = @"Software\Google\Chrome\NativeMessagingHosts\org.drachenohr.companion";
-    // SHA-256 of the embedded files.zip and the common native-host.json in both releases.
+    // SHA-256 of each embedded files.zip and the shared native-host.json.
     const string Marker020 = "5031408DB32FD162C316848EC2D85873E14F8AFFCDC2BF18D06BB610A2271851";
     const string Marker021 = "6A0A77D550B10E0D627C98E3C2C7C5A2D757EC5C423023C1A1BECDC7A16AB96A";
+    const string Marker030 = "29A62BA0853AF94DB7C3FC000329D25BF20C08D2D79B94C2DAEBD93274D6B520";
     const string LegacyManifest = "9BCAEC8F5B8B4CD8BB990B8A5FA280159605EB17E0D84A88DF3BBBD9E40BCA6C";
 
     static bool CanUpgrade(string existing, string dir)
     {
         string parent = Directory.GetParent(dir).FullName;
-        return MatchesRelease(existing,parent,"0.2.0",Marker020) || MatchesRelease(existing,parent,"0.2.1",Marker021);
+        return MatchesRelease(existing,parent,"0.2.0",Marker020) ||
+               MatchesRelease(existing,parent,"0.2.1",Marker021) ||
+               MatchesRelease(existing,parent,"0.3.0",Marker030);
     }
 
     static bool MatchesRelease(string existing, string parent, string version, string digest)

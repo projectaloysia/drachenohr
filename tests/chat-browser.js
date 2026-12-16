@@ -319,7 +319,15 @@ try {
   assert.equal(await input.innerText(), '下一段');
   await navigate('/g/g-test/c/previous', '龙之耳。请单独写 ' + marker);
   await input.fill('已经启用');
-  assert.equal(await input.innerText(), '已经启用');
+  // A 0.3 conversation gets the new commands once on its next edit.
+  assert.ok((await input.innerText()).includes('[[DRACHENOHR:START]]'));
+  const upgraded = await input.innerText();
+  await input.press('Enter');
+  await input.fill('不再重复');
+  assert.equal(await input.innerText(), '不再重复');
+  await navigate('/g/g-test/c/previous-again', upgraded);
+  await input.fill('已包含新版指令');
+  assert.equal(await input.innerText(), '已包含新版指令');
   await navigate('/g/g-test/project');
   await input.fill('请听这个项目中的视频');
   assert.ok((await input.innerText()).includes(marker));
@@ -328,6 +336,11 @@ try {
   await input.fill('接下来');
   assert.equal(await input.innerText(), '接下来');
   await navigate('/');
+  const unopened = await count();
+  await open();
+  await page.getByRole('button', { name: '开始按需录音' }).click();
+  assert.equal(await count(), unopened);
+  assert.match(await page.getByRole('status').innerText(), /首条消息/);
   await input.fill('首条');
   assert.ok((await input.innerText()).includes(marker));
   await input.fill('我选择删除说明');
@@ -341,6 +354,66 @@ try {
   await navigate('/c/off');
   await input.fill('保持原样');
   assert.equal(await input.innerText(), '保持原样');
+
+  // Commands must be a single standalone line in a fresh reply. Quoted,
+  // hidden and ambiguous commands must never start a session.
+  await navigate('/c/session');
+  await receive(settings);
+  const start = '[[DRACHENOHR:START]]';
+  const stop = '[[DRACHENOHR:STOP]]';
+  const extract = '[[DRACHENOHR:EXTRACT]]';
+  const before = await count();
+  for (const [msg, tag] of [[start, 'pre'], [start, 'blockquote'], ['引用 ' + start],
+    [start + '\n' + stop], [stop], [extract]]) {
+    await send();
+    await replyWith(msg, tag);
+    await settle();
+  }
+  await send();
+  await page.evaluate(msg => { write('assistant', msg).style.opacity = '0'; }, start);
+  await settle();
+  assert.equal(await count(), before);
+  await send();
+  await page.evaluate(msg => { write('assistant', msg).className = 'result-streaming'; }, start);
+  await settle();
+  assert.equal(await count(), before);
+  await page.evaluate(() => {
+    const content = document.querySelector('.result-streaming');
+    content.className = '';
+    content.parentNode.className = 'result-streaming';
+  });
+  await settle();
+  assert.equal(await count(), before);
+  await page.evaluate(() => { document.querySelector('.result-streaming').className = ''; });
+  await page.waitForFunction(() => calls.at(-1).action === 'start');
+  assert.ok((await receive(deliver)).error);
+  for (const tail of ['0', '301', '01', '2.5', ' 2', '-1']) {
+    await send();
+    await replyWith('[[DRACHENOHR:EXTRACT:' + tail + ']]');
+    await settle();
+  }
+  assert.equal(await count(), before + 1);
+  await send();
+  await replyWith('[[DRACHENOHR:EXTRACT:300]]');
+  await page.waitForFunction(() => calls.at(-1).seconds === 300);
+  await send();
+  await input.evaluate(el => { el.hidden = true; });
+  await replyWith(stop);
+  await page.waitForFunction(() => calls.at(-1).action === 'stop');
+  await input.evaluate(el => { el.hidden = false; });
+  await send();
+  await replyWith(extract);
+  await page.waitForFunction(() => calls.at(-1).action === 'extract' && !calls.at(-1).seconds);
+  const clip = { ...deliver, sessionMode: true, range: { startMs: 20, endMs: 5020, durationMs: 5000 } };
+  assert.ok((await receive({ ...clip, range: { ...clip.range, endMs: 5030 } })).error);
+  for (let i = 0; i < 2; ++i) {
+    await page.evaluate(() => { document.querySelector('#upload-files').value = ''; });
+    assert.deepEqual(await receive(clip), { ok: true });
+  }
+  await receive({ type: 'notice', sessionMode: true, state: 'closed' });
+  assert.ok((await receive(clip)).error);
+  assert.equal(await page.evaluate(() => attachments.length), 2);
+  await receive({ ...settings, globalListening: false });
 
   // Plain textareas must preserve selection and avoid a second insertion.
   await page.evaluate(() => {
@@ -358,7 +431,7 @@ try {
   assert.equal(await input.inputValue(), 'abc');
   assert.equal(await page.evaluate(() => sent), 0);
   assert.equal(await page.evaluate(() => copied), '');
-  assert.equal(await page.evaluate(() => attachments.length), 0);
+  assert.equal(await page.evaluate(() => attachments.length), 2);
   assert.deepEqual(errors, []);
   console.log('Chat fixture passed: opt-in, marker, deduplication, authorization, navigation and 5–300 s WAV drafts.');
 } finally {

@@ -33,6 +33,18 @@
     <label class="row" id="review-choice" hidden><input type="checkbox" id="review">
       先试听再决定
     </label>
+    <label class="row" id="confirm-choice" hidden><input type="checkbox" id="confirmEach">
+      每次提取前再问我
+    </label>
+    <section id="controls" hidden>
+      <div class="row">
+        <label for="tail">提取最近</label>
+        <input id="tail" type="number" min="1" max="300" step="1" placeholder="全部"> 秒
+        <button id="sessionStop">停止录音</button>
+      </div>
+      <button class="action" id="sessionExtract" disabled>提取并加入草稿</button>
+      <button id="skip" hidden>忽略这次提取</button>
+    </section>
     <p id="privacy"></p>
     <p id="error" role="alert" hidden></p>
     <button class="action" id="choose" hidden>选择标签页并录音</button>

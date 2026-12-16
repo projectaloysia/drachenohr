@@ -1,5 +1,6 @@
 import { selectClip } from './selection.js';
 import { decodeAudio, durationLabel, initDuration } from './duration.js';
+import { setupSession } from './session.js';
 
 const $ = id => document.getElementById(id);
 const id = location.hash.slice(1);
@@ -159,7 +160,9 @@ try {
   $('client').textContent = info.local ? '本机试听' : info.globalListening ? 'chatgpt.com · 全局唤听' : 'chatgpt.com';
   $('remember').checked = false;
   $('deadline').textContent = new Date(info.expires).toLocaleTimeString('zh-CN', { hour12: false }) + ' 关闭';
-  if (info.clip) {
+  if (info.sessionMode) {
+    setupSession({ id, send, signal: cancel.signal, showError });
+  } else if (info.clip) {
     $('title').textContent = info.source || '已缓存的标签页';
     const label = durationLabel(info.clip.range.durationMs / 1000);
     $('heading').textContent = info.local ? '最近 ' + label : '允许分享刚才的 ' + label + ' 吗？';

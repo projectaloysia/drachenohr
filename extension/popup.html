@@ -21,7 +21,7 @@
         <input type="checkbox" role="switch" id="globalListening" disabled
           aria-label="全局唤听" aria-describedby="global-hint">
       </label>
-      <p id="global-hint">在新老对话自动补充可编辑的唤听说明。确认录音后，录满自动加入草稿，网站可能立即上传。消息由你发送。</p>
+      <p id="global-hint">新老对话自动补充唤听说明。确认共享后，可让 ChatGPT 请求停止录音和提取片段。添加附件时网站可能立即上传，消息由你发送。</p>
       <p id="global-error" role="alert" hidden></p>
     </section>
 
@@ -39,7 +39,7 @@
 
     <form id="settings">
       <label class="row length">缓存时长<select id="seconds"></select></label>
-      <p id="web-hint">可在视频页缓存，也可从 ChatGPT 网页单次录音。</p>
+      <p id="web-hint">可在视频页缓存，也可从 ChatGPT 网页按需或定时录音。</p>
       <label class="row permission">
         <input type="checkbox" id="share" aria-describedby="privacy" aria-controls="pairing">
         允许 MCP 客户端读取本次音频

@@ -19,24 +19,32 @@ const conversation = 'https://chatgpt.com/c/test';
 const marker = '[[DRACHENOHR:LISTEN]]';
 
 async function testGlobalListening(context, popup, source) {
-  const nextRequest = Date.now() + 3100; // The worker rate-limits consecutive requests.
+  let nextRequest = Date.now() + 3100; // The worker rate-limits consecutive dialogs.
   const toggle = popup.locator('#globalListening');
   async function openChat(url) {
     const page = await context.newPage();
     await page.goto(url);
     await page.locator('#drachenohr-chat').waitFor();
-    // Only the test's own Enter commits a synthetic user message. There is
-    // no network form, send button or real conversation on this page.
+    // Count both keys and clicks, even synthetic ones, to catch any automatic
+    // submission. The fixture has no network form or real conversation.
     await page.locator('#prompt-textarea').evaluate(field => {
-      field.addEventListener('keydown', e => {
-        if (!e.isTrusted || e.key !== 'Enter') return;
-        e.preventDefault();
+      function submit() {
         const row = document.createElement('div');
         row.dataset.messageAuthorRole = 'user';
         row.style.whiteSpace = 'pre-wrap';
         row.textContent = field.innerText.trim();
         document.querySelector('main').append(row);
         field.replaceChildren();
+      }
+      const button = document.createElement('button');
+      button.dataset.testid = 'send-button';
+      button.textContent = 'Send';
+      button.addEventListener('click', submit);
+      field.after(button);
+      field.addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        submit();
       });
     });
     return page;
@@ -47,12 +55,20 @@ async function testGlobalListening(context, popup, source) {
   const stored = enabled => popup.waitForFunction(async value =>
     (await chrome.storage.local.get('globalListening')).globalListening === value, enabled);
 
-  async function ask(page) {
+  async function reply(page, token) {
+    await page.evaluate(text => {
+      const row = document.createElement('div');
+      row.dataset.messageAuthorRole = 'assistant';
+      row.textContent = text;
+      document.querySelector('main').append(row);
+    }, token);
+  }
+  async function ask(page, token = marker) {
     await page.bringToFront();
     const input = page.locator('#prompt-textarea');
     const messages = page.locator('[data-message-author-role=user]');
     const count = await messages.count();
-    const text = 'Can you hear this clip?';
+    const text = token === marker ? 'Can you hear this clip?' : 'Start recording this tab.';
     assert.equal(await input.innerText(), '');
     await input.click();
     await page.keyboard.type(text);
@@ -61,28 +77,103 @@ async function testGlobalListening(context, popup, source) {
     const draft = await input.innerText();
     assert.ok(draft.includes(text), 'the original text must survive instruction insertion');
     assert.equal(draft.split(marker).length, 2);
+    for (const command of ['START', 'STOP', 'EXTRACT', 'EXTRACT:2']) {
+      assert.ok(draft.includes('[[DRACHENOHR:' + command + ']]'), 'missing instruction for ' + command);
+    }
     assert.equal(await messages.count(), count);
     assert.equal(await page.locator('#upload-files').evaluate(el => el.files.length), 0);
     await input.press('Enter');
     assert.equal(await messages.last().innerText(), draft.trim());
-    if (page.url() === blank) await page.evaluate(() => history.pushState({}, '', '/c/global-test'));
+    if (page.url() === blank) await page.evaluate(path => history.pushState({}, '', path),
+      token === marker ? '/c/global-test' : '/c/recording');
     await waitForSetting(page, true);
     await source.bringToFront();
     if (Date.now() < nextRequest) await sleep(nextRequest - Date.now());
     const opened = context.waitForEvent('page');
-    await page.evaluate(token => {
-      const row = document.createElement('div');
-      row.dataset.messageAuthorRole = 'assistant';
-      row.textContent = token;
-      document.querySelector('main').append(row);
-    }, marker);
+    await reply(page, token);
     const dialog = await opened;
+    nextRequest = Date.now() + 3100;
+    await dialog.waitForLoadState();
+    assert.ok(dialog.url().startsWith(new URL('listen.html#', popup.url()).href));
+    if (token !== marker) return dialog;
     await dialog.locator('#review').waitFor();
     assert.equal(await dialog.isChecked('#review'), false);
     await dialog.selectOption('#seconds', '5');
     assert.match(await dialog.locator('#choose').innerText(), /5 秒后加入草稿/);
     await dialog.click('#choose');
     return dialog;
+  }
+
+  async function testRecordingSession(confirmEach) {
+    const page = await openChat(blank);
+    await waitForSetting(page, true);
+    const input = page.locator('#prompt-textarea');
+    const files = page.locator('#upload-files');
+    const messages = page.locator('[data-message-author-role=user]');
+    const fileCount = () => files.evaluate(el => el.files.length);
+    async function turn(text, command) {
+      await page.bringToFront();
+      await input.click();
+      await page.keyboard.type(text);
+      assert.equal(await input.innerText(), text);
+      await input.press('Enter');
+      assert.equal(await messages.last().innerText(), text);
+      await reply(page, '[[DRACHENOHR:' + command + ']]');
+    }
+
+    const dialog = await ask(page, '[[DRACHENOHR:START]]');
+    const meter = () => dialog.locator('#meter').evaluate(el => el.value);
+    const skip = dialog.locator('#skip');
+    async function extract(text, command) {
+      await turn(text, command);
+      if (confirmEach) {
+        await skip.waitFor();
+        assert.equal(await fileCount(), 0, 'an extraction needs its own approval');
+        await dialog.click('#sessionExtract');
+      }
+      await page.waitForFunction(() => document.querySelector('#upload-files').files.length === 1);
+      return files.evaluate(el => el.files[0].size);
+    }
+    await dialog.locator('#confirmEach').waitFor();
+    assert.equal(await dialog.isChecked('#confirmEach'), false);
+    assert.match(await dialog.locator('#choose').innerText(), /按需提取/);
+    if (confirmEach) await dialog.check('#confirmEach');
+    await dialog.click('#choose');
+    await dialog.waitForFunction(() => document.querySelector('#meter').value >= 3000);
+    await dialog.locator('#sessionStop:enabled').waitFor();
+    await dialog.locator('#sessionExtract:enabled').waitFor();
+    assert.equal(await fileCount(), 0);
+    if (process.env.PREVIEW && !confirmEach) await dialog.screenshot({ path: '.local/listen-session.png' });
+
+    if (confirmEach) {
+      await turn('Can you extract everything so far?', 'EXTRACT');
+      await skip.waitFor();
+      assert.equal(await fileCount(), 0);
+      if (process.env.PREVIEW) await dialog.screenshot({ path: '.local/listen-confirm.png' });
+      await skip.click();
+      await skip.waitFor({ state: 'hidden' });
+      assert.equal(await fileCount(), 0, 'declining must not deliver audio');
+    }
+
+    assert.equal(await extract('Extract the latest two seconds.', 'EXTRACT:2'), wavBytes(2));
+    assert.equal(await messages.count(), confirmEach ? 3 : 2);
+    const during = await meter();
+    await dialog.waitForFunction(value => document.querySelector('#meter').value > value, during);
+    await dialog.locator('#sessionStop:enabled').waitFor();
+    await files.setInputFiles([]);
+
+    await turn('Stop now.', 'STOP');
+    await dialog.locator('#sessionStop:enabled').waitFor({ state: 'hidden' });
+    const stopped = await meter();
+    assert.ok(Number.isInteger(stopped) && stopped > during);
+    assert.equal(await fileCount(), 0, 'stopping alone must not deliver audio');
+    assert.equal(await extract('Extract the entire recording.', 'EXTRACT'), 44 + stopped * 32);
+    assert.equal(await meter(), stopped);
+    assert.equal(await messages.count(), confirmEach ? 5 : 4, 'only explicit Enter presses send messages');
+    assert.equal(await input.innerText(), '');
+    await Promise.all([dialog.waitForEvent('close'), dialog.click('#deny')]);
+    await page.close();
+    console.log('START, live two-second extraction, STOP and full draft extraction passed.', { confirmEach, stopped });
   }
 
   // One conversation predates the change. A brand new one must get the saved default.
@@ -117,6 +208,10 @@ async function testGlobalListening(context, popup, source) {
   await first.keyboard.type(text);
   assert.equal(await first.locator('#prompt-textarea').innerText(), text);
   console.log('Global mode added a five-second draft once and respected cancellation in an older chat.');
+  await testRecordingSession(false);
+  await testRecordingSession(true);
+  assert.equal(await first.locator('#upload-files').evaluate(el => el.files.length), 0);
+  assert.equal(await second.locator('#upload-files').evaluate(el => el.files[0]?.size), wavBytes(5));
 
   // Start a second popup view so the storage event path runs independently
   // of the control that saved the setting. Both chat tabs must follow it.
@@ -254,7 +349,7 @@ try {
   await chat.bringToFront();
   await icon.click();
   const rejected = context.waitForEvent('page');
-  await chat.locator('button.listen').click();
+  await chat.getByRole('button', { name: '选择时长并听音', exact: true }).click();
   const deny = await rejected;
   await deny.locator('#seconds').waitFor();
   assert.equal(await deny.locator('#seconds').inputValue(), '30');

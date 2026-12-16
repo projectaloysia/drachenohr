@@ -17,42 +17,61 @@ const request = { type: 'request', reason: 'assistant', route: '/c/one' };
 const sender = { id: 'self', frameId: 0, documentId: 'page-1', url: 'https://chatgpt.com/c/one',
   tab: { id: 10, active: true } };
 const dialog = { id: 'self', documentId: 'view-1', url: 'chrome-extension://self/listen.html', frameId: 0,
-  tab: { windowId: 88 } };
+  tab: { windowId: 88, id: 25 } };
 function fixture(t) {
   const storage = {};
   const local = { key: 'never expose this to a chat page' };
   const delivered = [];
-  const state = { now: Date.now(), session: { id: 'source1', tabTitle: 'Demo' }, delivered, storage, local };
+  const state = { now: Date.now(), session: { id: 'source1', tabTitle: 'Demo' }, delivered, storage, local,
+    commands: [], notices: [], snapshots: 0 };
   const api = {
     storage: { local: { get: async () => local }, session: {
       get: async () => storage,
       set: async patch => Object.assign(storage,patch),
       remove: async key => delete storage[key]
     } },
-    runtime: { id: 'self', getURL: page => 'chrome-extension://self/' + page },
+    runtime: {
+      id: 'self', getURL: page => 'chrome-extension://self/' + page,
+      sendMessage: async command => {
+        state.commands.push({ ...command });
+        return state.onCommand ? state.onCommand(command) : { ok: true };
+      }
+    },
     windows: {
       create: async ({url}) => { state.id = url.split('#')[1]; return { id: 88 }; },
+      update: async (id, change) => { state.focused = id === 88 && change.focused; },
       remove: async () => { state.closed = true; }
     },
     tabs: { sendMessage: async (tabId, msg, options) => {
       assert.equal(tabId, 10);
       assert.equal(options.documentId, sender.documentId);
+      if (msg.type === 'notice') state.notices.push(msg);
       if (msg.type === 'ping') await state.onPing?.();
       if (msg.type === 'ping' && state.navigated) return { error: 'changed' };
       if (msg.type === 'deliver') {
+        if (state.uploadError) return { error: state.uploadError };
         delivered.push(msg);
         await state.onDeliver?.();
       }
       return {ok:true};
     } }
   };
-  state.api = createRequests(api, async () => state.clip || clip, async () => state.session, () => state.now);
+  state.api = createRequests(api, async () => {
+    state.snapshots++;
+    return state.clip || clip;
+  }, async () => state.session, () => state.now);
   state.ask = async (s = sender, m = request) => {
     state.now += 4000;
     state.id = undefined;
     return state.api.open(m, s);
   };
   state.confirm = (type, extra = {}, from = dialog) => state.api.dialog({ id: state.id, type, ...extra }, from);
+  state.command = (action, extra = {}, from = sender) => state.api.open({ ...request, action, ...extra }, from);
+  state.begin = async allowExtract => {
+    await state.command('start');
+    await state.confirm('init');
+    await state.confirm('started', { allowExtract });
+  };
   state.setGlobal = enabled => {
     local.globalListening = enabled;
     return state.api.settingsChanged();
@@ -339,4 +358,177 @@ test('a page without a conversation id cannot remember permission', async t => {
   await f.confirm('accept',{remember:true});
   assert.equal(f.delivered.length,1);
   assert.ok(!f.storage.webGrant);
+});
+
+test('only a request needing another confirmation brings the recording window forward', async t => {
+  for (const allow of [true, false]) {
+    const f = fixture(t);
+    await f.begin(allow);
+    await f.command('extract');
+    assert.equal(!!f.focused, !allow);
+    await f.confirm('reject');
+  }
+});
+
+test('START always uses its own dialog without reading a popup capture or inheriting a grant', async t => {
+  for (const reason of ['manual', 'assistant']) {
+    const f = fixture(t);
+    f.storage.webGrant = { sessionId: f.session.id, documentId: sender.documentId,
+      tabId: sender.tab.id, route: request.route, until: f.now + 60_000 };
+    await f.command('start', { reason, allowExtract: true });
+    const init = await f.confirm('init');
+    assert.equal(init.sessionMode, true);
+    assert.equal(init.canRemember, false);
+    assert.equal(init.clip, undefined);
+    assert.equal(init.expires, f.now + 900_000);
+    assert.equal(f.snapshots, 0);
+    assert.equal(f.storage.webGrant, undefined);
+    await assert.rejects(f.command('stop'));
+    await assert.rejects(f.command('extract'));
+    await assert.rejects(f.confirm('extract', { manual: true, clip }));
+    await assert.rejects(f.confirm('accept', { clip, remember: true }));
+    await assert.rejects(f.confirm('stopped'));
+    for (const from of [sender, { ...dialog, documentId: 'another' },
+      { ...dialog, tab: { id: 26, windowId: 88 } }, { ...dialog, frameId: 1 }]) {
+      await assert.rejects(f.confirm('started', { allowExtract: true }, from));
+    }
+    await f.confirm('started');
+    await assert.rejects(f.confirm('started', { allowExtract: true }));
+    await f.command('extract', { allowExtract: true });
+    const command = f.commands.at(-1);
+    assert.equal(command.allowExtract, false);
+    await assert.rejects(f.confirm('extract', { requestId: command.requestId, clip }));
+    await assert.rejects(f.confirm('extract', { manual: true, clip }, sender));
+    assert.equal(f.delivered.length, 0);
+    await f.confirm('extract', { manual: true, clip, remember: true });
+    assert.equal(f.delivered.length, 1);
+    assert.equal(f.storage.webGrant, undefined);
+    await f.confirm('reject');
+    assert.deepEqual(f.notices.map(n => n.state), ['recording', 'review', 'closed']);
+  }
+});
+
+test('STOP and EXTRACT are immediate, non-blocking, and usable after recording has stopped', async t => {
+  const f = fixture(t);
+  await f.setGlobal(true);
+  await f.begin(true);
+  // A dialog might wait on the same worker queue before acknowledging.
+  f.onCommand = () => new Promise(() => {});
+  await f.command('stop');
+  assert.deepEqual(f.commands[0], { target: 'session', id: f.id, type: 'stop' });
+  await assert.rejects(f.command('stop'));
+  await f.confirm('stopped');
+  await assert.rejects(f.confirm('started'));
+  await assert.rejects(f.command('stop'));
+  const background = { ...sender, tab: { id: 10, active: false } };
+  for (const seconds of [5, 300, undefined]) {
+    await f.command('extract', { seconds }, background);
+    const cmd = f.commands.at(-1);
+    assert.ok(cmd.requestId);
+    assert.deepEqual(cmd, { target: 'session', id: f.id, type: 'extract', allowExtract: true,
+      requestId: cmd.requestId, ...(seconds ? { seconds } : {}) });
+    await assert.rejects(f.confirm('extract', { requestId: 'forged', clip }));
+    await f.confirm('extract', { requestId: cmd.requestId, clip });
+    await assert.rejects(f.confirm('extract', { requestId: cmd.requestId, clip }));
+  }
+  assert.equal(new Set(f.commands.slice(1).map(c => c.requestId)).size, 3);
+  assert.equal(f.delivered.length, 3);
+  assert.ok(f.delivered.every(m => m.target === 'chat' && m.sessionMode && m.route === request.route));
+  assert.equal(f.storage.webGrant, undefined);
+  f.api.windowClosed(88);
+  assert.deepEqual(f.notices.map(n => n.state), ['recording', 'stopped', 'closed']);
+  assert.ok(f.notices.every(n => n.target === 'chat' && n.route === request.route && n.sessionMode && n.text));
+});
+
+test('only assistant requests in the initiating tab, document and route can control a session', async t => {
+  const f = fixture(t);
+  await f.begin(true);
+  for (const action of ['stop', 'extract']) {
+    await assert.rejects(f.command(action, { reason: 'manual' }));
+    await assert.rejects(f.command(action, {}, { ...sender, tab: { ...sender.tab, id: 11 } }));
+    await assert.rejects(f.command(action, {}, { ...sender, documentId: 'other' }));
+    await assert.rejects(f.command(action, { route: '/c/other' }, { ...sender, url: 'https://chatgpt.com/c/other' }));
+  }
+  for (const seconds of [0, 301, 0.5, '5', null, NaN, Infinity]) {
+    await assert.rejects(f.command('extract', { seconds }));
+  }
+  await assert.rejects(f.command('other'));
+  assert.equal(f.commands.length, 0);
+  await f.command('extract', { seconds: 1 });
+  await assert.rejects(f.confirm('extract', { requestId: f.commands[0].requestId, clip }));
+  assert.equal(f.delivered.length, 0);
+});
+
+test('extract checks integer milliseconds, matching timestamps, and mono 16 kHz PCM16 WAV sizes', async t => {
+  const f = fixture(t);
+  await f.begin(false);
+  for (const ms of [1, 1001, 2033, 4999, 300_000]) {
+    const buffer = new ClipBuffer(ms <= 5000 ? 5 : 300);
+    buffer.push(new Float32Array(ms * 16), 1_000_000);
+    const { wav, range } = buffer.extract();
+    await f.confirm('extract', { manual: true, clip: { data: encodeAudio(wav), range } });
+    assert.equal(f.delivered.pop().range.durationMs, ms);
+  }
+  const wrongHeader = Buffer.from(data, 'base64');
+  wrongHeader.writeUInt32LE(44_100, 24);
+  for (const invalid of [
+    null, { data }, { range: clip.range, data: data.slice(0, -4) },
+    { range: clip.range, data: wrongHeader.toString('base64') },
+    { range: clip.range, data: data.slice(0, -1) + '*' },
+    ...[{ durationMs: 0 }, { durationMs: 300001 }, { durationMs: 5.5 }, { durationMs: '5000' },
+      { endMs: 4999 }, { startMs: '0' }, { startMs: 0.5, endMs: 5000.5 }]
+      .map(patch => ({ data, range: { ...clip.range, ...patch } }))
+  ]) await assert.rejects(f.confirm('extract', { clip: invalid, manual: true }));
+  assert.equal(f.delivered.length, 0);
+});
+
+test('an automatic extraction ticket is single use even on errors, and manual retry stays possible', async t => {
+  const f = fixture(t);
+  await f.begin(true);
+  await f.command('extract');
+  await f.command('extract');
+  const [old, current] = f.commands;
+  await assert.rejects(f.confirm('extract', { clip, requestId: old.requestId }));
+  f.uploadError = '网站未接受附件';
+  await assert.rejects(f.confirm('extract', { clip, requestId: current.requestId }), /网站未接受/);
+  f.uploadError = null;
+  await assert.rejects(f.confirm('extract', { clip, requestId: current.requestId }));
+  assert.equal(f.delivered.length, 0);
+  assert.ok(!f.closed);
+  await f.confirm('extract', { clip, manual: true });
+  assert.equal(f.delivered.length, 1);
+});
+
+test('a missing dialog cannot leave a usable extraction ticket or permanently block STOP', async t => {
+  const f = fixture(t);
+  await f.begin(true);
+  f.onCommand = () => { throw new Error('receiving end unavailable'); };
+  await f.command('extract');
+  await assert.rejects(f.confirm('extract', { clip, requestId: f.commands[0].requestId }));
+  await f.command('stop');
+  f.onCommand = null;
+  await f.command('stop');
+  assert.deepEqual(f.commands.map(c => c.type), ['extract', 'stop', 'stop']);
+  assert.equal(f.delivered.length, 0);
+});
+
+test('mode changes, expiry, revocation, closure and navigation invalidate recording sessions', async t => {
+  for (const end of ['mode', 'expired', 'revoke', 'popup', 'closed', 'navigation', 'dialog navigation', 'ping']) {
+    const f = fixture(t);
+    await f.begin(true);
+    await f.command('extract');
+    if (end === 'mode') await f.setGlobal(true);
+    if (end === 'expired') f.now += 900_000;
+    if (end === 'revoke') await f.api.open({ type: 'revoke' }, sender);
+    if (end === 'popup') await f.api.revoke();
+    if (end === 'closed') f.api.windowClosed(88);
+    if (end === 'navigation') await f.api.invalidate(sender.tab.id);
+    if (end === 'dialog navigation') await f.api.invalidate(dialog.tab.id);
+    if (end === 'ping') f.onPing = () => f.api.windowClosed(88);
+    await assert.rejects(f.confirm('extract', { requestId: f.commands[0].requestId, clip }));
+    await assert.rejects(f.command('extract'));
+    await assert.rejects(f.confirm('extract', { manual: true, clip }));
+    assert.equal(f.delivered.length, 0);
+    assert.equal(f.notices.at(-1).state, 'closed');
+  }
 });
