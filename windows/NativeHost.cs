@@ -16,7 +16,10 @@ using System.Web.Script.Serialization;
 internal static class NativeHost
 {
     const string Origin = "chrome-extension://dmmeobmmkhkmmjmjknooaomabkdlhjio/";
-    const int Limit = 220000;
+    // Keep in sync with extension/duration.js. Chrome sends WAV data to the
+    // host. Only short ready/latest messages travel in the other direction.
+    const int BytesPerSecond = 16000 * 2;
+    const int Limit = ((44 + 300 * BytesPerSecond + 2) / 3) * 4 + 8192;
     const int MaxReaders = 4;
     static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
     static readonly Stream Output = Console.OpenStandardOutput();
@@ -46,7 +49,7 @@ internal static class NativeHost
         security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User,
             PipeAccessRights.FullControl, AccessControlType.Allow));
         return new NamedPipeServerStream(name, PipeDirection.InOut, instances, PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous, 256, 8192, security);
+            PipeOptions.Asynchronous, 256, 65536, security);
     }
 
     // Chrome envelopes are uint32 LE followed by UTF-8 JSON. Keep stdout binary.
@@ -65,7 +68,7 @@ internal static class NativeHost
         using (pipe) {
             // Bound the lifetime even if a reader connects and never sends,
             // or stops draining the pipe while receiving the WAV.
-            using (var deadline = new Timer(_ => pipe.Dispose(), null, 4000, Timeout.Infinite)) {
+            using (var deadline = new Timer(_ => pipe.Dispose(), null, 25000, Timeout.Infinite)) {
                 string id = Guid.NewGuid().ToString("N");
                 try {
                     var request = new byte[12];
@@ -78,7 +81,7 @@ internal static class NativeHost
                     var reply = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
                     if (!Pending.TryAdd(id, reply)) return;
                     Send("{\"type\":\"latest\",\"id\":\"" + id + "\"}");
-                    if (await Task.WhenAny(reply.Task, Task.Delay(2500)) != reply.Task) return;
+                    if (await Task.WhenAny(reply.Task, Task.Delay(20000)) != reply.Task) return;
                     byte[] bytes = await reply.Task;
                     await pipe.WriteAsync(BitConverter.GetBytes(bytes.Length), 0, 4);
                     await pipe.WriteAsync(bytes, 0, bytes.Length);
@@ -117,6 +120,46 @@ internal static class NativeHost
         catch (Exception) { Environment.Exit(2); }
     }
 
+    static long Integer(Dictionary<string,object> range, string key)
+    {
+        object value;
+        if (!range.TryGetValue(key, out value)) return -1;
+        if (value is int) return (int)value;
+        if (value is long) return (long)value;
+        return -1;
+    }
+
+    static bool ValidClip(Dictionary<string,object> msg)
+    {
+        object raw, timing;
+        if (msg.Count != 3 || !msg.TryGetValue("data", out raw) || !(raw is string) ||
+            !msg.TryGetValue("range", out timing)) return false;
+        var range = timing as Dictionary<string,object>;
+        if (range == null) return false;
+        long duration = Integer(range, "durationMs");
+        switch (duration) {
+            case 5000: case 15000: case 30000: case 60000:
+            case 120000: case 180000: case 300000: break;
+            default: return false;
+        }
+        long start = Integer(range, "startMs"), end = Integer(range, "endMs");
+        if (start < 0 || end > 9007199254740991L || end - start != duration ||
+            Integer(range, "segment") < 1) return false;
+        string data = (string)raw;
+        int pcmBytes = ((int)duration / 1000) * BytesPerSecond;
+        if (data.Length != ((44 + pcmBytes + 2) / 3) * 4) return false;
+        // Inspect only the prefix here. The MCP server checks the full payload
+        // for canonical base64 and verifies the entire fixed-format WAV header.
+        byte[] h = Convert.FromBase64String(data.Substring(0, 60));
+        return h.Length == 45 && Encoding.ASCII.GetString(h, 0, 4) == "RIFF" &&
+            BitConverter.ToInt32(h, 4) == pcmBytes + 36 && Encoding.ASCII.GetString(h, 8, 8) == "WAVEfmt " &&
+            BitConverter.ToInt32(h, 16) == 16 && BitConverter.ToInt16(h, 20) == 1 &&
+            BitConverter.ToInt16(h, 22) == 1 && BitConverter.ToInt32(h, 24) == 16000 &&
+            BitConverter.ToInt32(h, 28) == BytesPerSecond && BitConverter.ToInt16(h, 32) == 2 &&
+            BitConverter.ToInt16(h, 34) == 16 && Encoding.ASCII.GetString(h, 36, 4) == "data" &&
+            BitConverter.ToInt32(h, 40) == pcmBytes;
+    }
+
     static int Run()
     {
         string endpoint = Endpoint();
@@ -138,11 +181,9 @@ internal static class NativeHost
                 if (msg == null || !msg.TryGetValue("id", out key) || !(key is string)) return 3;
                 TaskCompletionSource<byte[]> reply;
                 if (!Pending.TryGetValue((string)key, out reply)) continue; // Expired request.
-                bool error = msg.Count == 2 && msg.ContainsKey("error") && msg["error"] is string;
-                bool clip = msg.Count == 3 && msg.ContainsKey("data") && msg["data"] is string &&
-                    ((string)msg["data"]).Length == 213392 && msg.ContainsKey("range") &&
-                    msg["range"] is Dictionary<string,object>;
-                if (!error && !clip) return 3;
+                bool error = msg.Count == 2 && msg.ContainsKey("error") && msg["error"] is string &&
+                    ((string)msg["error"]).Length <= 200;
+                if (!error && !ValidClip(msg)) return 3;
                 reply.TrySetResult(bytes);
             }
         }

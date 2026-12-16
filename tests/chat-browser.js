@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { DURATIONS, wavBytes } from '../extension/duration.js';
 
 const marker = '[[DRACHENOHR:LISTEN]]';
-const track = (await readFile(new URL('../fixtures/01.wav', import.meta.url))).toString('base64');
+const fixture = await readFile(new URL('../fixtures/01.wav', import.meta.url));
+const track = fixture.toString('base64');
 const script = await readFile(new URL('../extension/chat.js', import.meta.url), 'utf8');
 const chrome = process.env.CHROMIUM || [
   process.env.ProgramFiles + '/Google/Chrome/Application/chrome.exe',
@@ -29,7 +31,7 @@ function mock() {
     sendMessage: async msg => {
       calls.push(msg);
       if (window.denied) return { error: '已拒绝本次请求' };
-      if (window.earlyDelivery) window.earlyResult = receive({ type: 'deliver', data: earlyDelivery });
+      if (msg.type === 'request' && window.earlyDelivery) window.earlyResult = receive(earlyDelivery);
       return { ok: true };
     }
   };
@@ -89,13 +91,13 @@ try {
   const open = () => page.getByRole('button', { name: '龙之耳', exact: true }).click();
   const manual = async () => {
     await open();
-    await page.getByRole('button', { name: '听 5 秒' }).click();
+    await page.getByRole('button', { name: '选择时长并听音' }).click();
   };
   const count = () => page.evaluate(() => calls.length);
   const listen = page.getByRole('switch', { name: '本对话唤听' });
   const send = () => page.locator('[data-testid=send-button]').click();
   const receive = (msg, sender) => page.evaluate(([obj, from]) => window.receive(obj, from), [msg, sender]);
-  const deliver = { type: 'deliver', data: track };
+  const deliver = { type: 'deliver', data: track, range: { durationMs: 5000 } };
   const settle = () => page.waitForTimeout(550);
   const replyWith = (text, tag) => page.evaluate(([msg, node]) => { write('assistant', msg, node); }, [text, tag]);
 
@@ -105,6 +107,7 @@ try {
   assert.equal(await listen.getAttribute('aria-checked'), 'false');
   await page.getByRole('button', { name: '复制唤听指令' }).click();
   assert.ok(await page.evaluate(token => copied.includes(token), marker));
+  assert.ok(await page.evaluate(() => !copied.includes('5 秒')));
   await replyWith(marker);
   await settle();
   assert.equal(await count(), 0);
@@ -167,8 +170,67 @@ try {
   assert.ok((await receive(deliver)).error);
   assert.equal(await page.evaluate(() => attachments.length), 1);
   await page.evaluate(() => { window.denied = false; });
+  // Leave the file input ready for use, so each failure must be due to the
+  // payload validation itself. A one-byte truncation keeps the base64 length.
+  await page.evaluate(() => { document.querySelector('#upload-files').value = ''; });
+  function corrupt(offset) {
+    const copy = Buffer.from(fixture);
+    copy[offset] ^= 1;
+    return { ...deliver, data: copy.toString('base64') };
+  }
+  for (const bad of [
+    { ...deliver, data: 'garbage' },
+    { ...deliver, data: fixture.subarray(0, -1).toString('base64') },
+    { ...deliver, data: '*' + track.slice(1) },
+    { ...deliver, range: null },
+    { ...deliver, range: { durationMs: '5000' } },
+    { ...deliver, range: { durationMs: 30_000 } },
+    { ...deliver, range: { durationMs: 301_000 } },
+    ...[0, 4, 8, 12, 16, 20, 22, 24, 28, 32, 34, 36, 40].map(corrupt)
+  ]) {
+    await manual();
+    assert.ok((await receive(bad)).error);
+  }
+  assert.equal(await page.evaluate(() => attachments.length), 1);
+
+  // Build the large waveforms in the synthetic page to keep multi-megabyte
+  // strings out of the testing transport. Simulate time spent recording.
+  await page.evaluate(base => {
+    const now = Date.now;
+    window.elapse = ms => { Date.now = () => now() + ms; };
+    window.addWav = async seconds => {
+      const picker = document.querySelector('#upload-files');
+      picker.value = '';
+      const pcm = 32000 * seconds;
+      const bytes = Uint8Array.from(atob(base), c => c.charCodeAt(0));
+      const header = new DataView(bytes.buffer);
+      header.setUint32(4, 36 + pcm, true);
+      header.setUint32(40, pcm, true);
+      const data = btoa(String.fromCharCode(...bytes) + '\0'.repeat(pcm - 1) + '\x7f');
+      const result = receive({ type: 'deliver', data, range: { durationMs: seconds * 1000 } });
+      const [file] = picker.files;
+      if (!file) return result;
+      const tail = new Uint8Array(await file.slice(-1).arrayBuffer())[0];
+      return { ...result, size: file.size, tail };
+    };
+  }, fixture.subarray(0, 44).toString('base64'));
+  for (const seconds of DURATIONS.filter(seconds => seconds !== 5)) {
+    await manual();
+    const result = await page.evaluate(async seconds => {
+      elapse(seconds * 1000 + 10000);
+      const value = await addWav(seconds);
+      elapse(0);
+      return value;
+    }, seconds);
+    assert.deepEqual(result, { ok: true, size: wavBytes(seconds), tail: 127 });
+  }
   await manual();
-  assert.ok((await receive({ type: 'deliver', data: 'garbage' })).error);
+  assert.ok((await page.evaluate(() => addWav(10))).error);
+  await manual();
+  await page.evaluate(() => elapse(900000));
+  assert.ok((await receive(deliver)).error);
+  await page.evaluate(() => elapse(0));
+  assert.equal(await page.evaluate(() => attachments.length), DURATIONS.length);
   await page.evaluate(data => {
     document.querySelector('#upload-files').remove();
     document.querySelector('#prompt-textarea').onpaste = e => {
@@ -176,7 +238,7 @@ try {
       window.pasted = e.clipboardData.files[0].size;
     };
     window.earlyDelivery = data;
-  }, track);
+  }, deliver);
   await manual();
   assert.deepEqual(await page.evaluate(() => earlyResult), { ok: true });
   assert.equal(await page.evaluate(() => pasted), 160044);
@@ -205,7 +267,7 @@ try {
   });
   assert.equal(await page.locator('#drachenohr-chat').isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log('Chat fixture passed: opt-in, marker, deduplication, authorization boundary, navigation and WAV draft.');
+  console.log('Chat fixture passed: opt-in, marker, deduplication, authorization, navigation and 5–300 s WAV drafts.');
 } finally {
   await browser.close();
 }

@@ -1,7 +1,17 @@
-import { selectFive } from './selection.js';
+import { selectClip } from './selection.js';
+import { decodeAudio, durationLabel, initDuration } from './duration.js';
 
 const $ = id => document.getElementById(id);
 const id = location.hash.slice(1);
+const duration = $('seconds');
+initDuration(duration);
+function describeChoice() {
+  const seconds = Number(duration.value);
+  $('meter').max = seconds * 1000;
+  $('choose').textContent = '选择标签页，录制接下来 ' + durationLabel(seconds);
+}
+duration.onchange = describeChoice;
+describeChoice();
 const send = async (type, extra = {}) => {
   const result = await chrome.runtime.sendMessage({ target: 'listen', id, type, ...extra });
   if (!result || result.error) throw new Error(result?.error || '请求已关闭。');
@@ -28,7 +38,10 @@ function finish() {
   $('deny').textContent = '关闭';
 }
 function preview(clip) {
-  const wav = Uint8Array.from(atob(clip.data), char => char.charCodeAt(0));
+  duration.hidden = true;
+  $('length').hidden = false;
+  $('length').textContent = durationLabel(clip.range.durationMs / 1000);
+  const wav = decodeAudio(clip.data);
   url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
   $('download').href = $('audio').src = url;
   $('download').download = 'Drachenohr-' + clip.range.endMs + '.wav';
@@ -57,7 +70,7 @@ function privacy() {
   $('privacy').classList.toggle('extended', extended);
   $('privacy').textContent = extended
     ? '同一对话再次请求时将自动添加本次缓存的片段，网站可能立即上传。可在龙之耳扩展中撤销。'
-    : '添加附件后网站可能立即上传这 5 秒的声音。龙之耳不会点击发送。';
+    : '添加附件后网站可能立即上传这段 ' + $('length').textContent + ' 的音频。龙之耳不会点击发送。';
   $('approve').textContent = extended ? '允许本次观看，加入草稿' : '仅这一次，加入草稿';
 }
 $('remember').onchange = privacy;
@@ -68,26 +81,38 @@ $('deny').onclick = async () => {
 };
 $('choose').onclick = async e => {
   if (!e.isTrusted || finished) return;
-  $('choose').disabled = true;
+  const seconds = Number(duration.value);
+  if (Date.now() + (seconds + 15) * 1000 >= info.expires) {
+    showError(new Error('请求即将过期，请关闭后重新发起，或选择更短的时长。'));
+    return;
+  }
+  duration.disabled = $('choose').disabled = true;
   $('error').hidden = true;
   try {
-    selected = await selectFive(cancel.signal, ms => {
-      $('heading').textContent = '正在录制所选标签页';
-      $('title').textContent = '仅录音频 · 录满自动停止';
+    selected = await selectClip(seconds, cancel.signal, ms => {
       $('meter').value = ms;
-      $('time').textContent = (ms / 1000).toFixed(1) + ' / 5 秒';
+      $('time').textContent = (ms / 1000).toFixed(1) + ' / ' + seconds + ' 秒';
+      if ($('choose').hidden) return;
+      $('choose').hidden = true;
+      $('deny').textContent = '取消录制并关闭';
+      $('heading').textContent = '正在录制所选标签页';
+      $('detail').textContent = '保持标签页播放，录满后会自动停止。试听后由你决定是否添加到草稿。';
+      $('title').textContent = '仅录音频';
     });
     if (finished || cancel.signal.aborted) return;
     $('heading').textContent = '允许把这段声音交给 ChatGPT？';
     $('detail').textContent = '采集已停止。可先试听或下载，再决定是否添加附件。';
     $('title').textContent = '刚录制的片段';
     preview(selected);
-    $('choose').hidden = true;
+    $('deny').textContent = '拒绝并关闭';
     $('approve').hidden = false;
     privacy();
   } catch (err) {
     $('heading').textContent = '选择一个标签页';
-    $('choose').disabled = false;
+    duration.disabled = $('choose').disabled = $('choose').hidden = false;
+    $('deny').textContent = '拒绝并关闭';
+    $('title').textContent = '尚未选择声音来源';
+    $('detail').textContent = '请在选择器中选中正在播放的标签页，并勾选共享标签页音频。';
     $('meter').value = 0;
     $('time').textContent = '等待选择';
     showError(err.name === 'NotAllowedError' ? new Error('没有录制。可重新选择，或关闭请求。') : err);
@@ -112,9 +137,11 @@ try {
   expiry = setTimeout(() => window.close(), Math.max(0, info.expires - Date.now()));
   heartbeat = setInterval(() => send('alive').catch(() => { if (!finished) window.close(); }), 12000);
   $('client').textContent = info.local ? '本机试听' : 'chatgpt.com';
+  $('deadline').textContent = new Date(info.expires).toLocaleTimeString('zh-CN', { hour12: false }) + ' 关闭';
   if (info.clip) {
     $('title').textContent = info.source || '已缓存的标签页';
-    $('heading').textContent = info.local ? '最近五秒' : '允许分享刚才的五秒吗？';
+    const label = durationLabel(info.clip.range.durationMs / 1000);
+    $('heading').textContent = info.local ? '最近 ' + label : '允许分享刚才的 ' + label + ' 吗？';
     $('detail').textContent = info.local ? '此窗口只供试听和下载，不会添加到对话。'
       : (info.reason === 'assistant' ? '检测到新回复中的唤听标记。' : '你从 ChatGPT 网页发起了请求。') +
         '片段已按请求时刻保留。';
@@ -130,7 +157,7 @@ try {
     $('heading').textContent = info.reason === 'assistant' ? 'ChatGPT 回复请求听音' : '选择一个标签页';
     $('detail').textContent = '没有完整的本地缓存。请在选择器中选中正在播放的标签页，并勾选共享标签页音频。';
     $('privacy').textContent = 'Chrome 会请求画面和音频。扩展立即停止画面轨道，不读取画面。录音后由你确认是否分享。';
-    $('choose').hidden = false;
+    duration.hidden = $('choose').hidden = false;
   }
 } catch (err) {
   finish();

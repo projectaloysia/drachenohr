@@ -1,3 +1,4 @@
+import { DEFAULT_SECONDS, isDuration } from './duration.js';
 import { keyPattern } from './protocol.js';
 import { connectNative, disconnect, nativeState } from './companion.js';
 import { createRequests } from './requests.js';
@@ -56,8 +57,9 @@ async function stop(tabId) {
   }
 }
 
-async function start({ tabId, key, share, native }) {
+async function start({ tabId, key, share, native, seconds = DEFAULT_SECONDS }) {
   if ((await status()).active) throw new Error('请先停止当前采集。');
+  if (!isDuration(seconds)) throw new Error('请选择有效的缓存时长。');
   const tab = await chrome.tabs.get(tabId);
   if (!tab.active) throw new Error('请在要采集的标签页中开启。');
   native = Boolean(share && native);
@@ -66,7 +68,7 @@ async function start({ tabId, key, share, native }) {
     if (!keyPattern.test(key)) throw new Error('请输入正确的配对码。');
   }
 
-  const session = { tabId, id: crypto.randomUUID(), native, tabTitle: tab.title || '已选择的标签页' };
+  const session = { tabId, seconds, id: crypto.randomUUID(), native, tabTitle: tab.title || '已选择的标签页' };
   try {
     if (native) await connectNative(session.id, async id => {
       if ((await getSession())?.id !== id) return { error: 'No shared capture.' };
@@ -75,7 +77,7 @@ async function start({ tabId, key, share, native }) {
     await chrome.storage.session.set({ session });
     await chrome.offscreen.createDocument({
       url: 'offscreen.html', reasons: ['USER_MEDIA'],
-      justification: 'Keep a five-second audio buffer for the selected tab and preserve playback.'
+      justification: 'Keep a rolling audio buffer of the selected length for the selected tab and preserve playback.'
     });
     const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
     const result = await bounded(recorder('start', {

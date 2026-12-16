@@ -1,8 +1,11 @@
 import { ClipBuffer } from './buffer.js';
+import { encodeAudio, isDuration } from './duration.js';
 
 // Use the browser's own chooser from a user gesture in a visible extension
 // window. Never request microphone access or retain the required video track.
-export async function selectFive(signal, progress) {
+export async function selectClip(seconds, signal, progress) {
+  if (!isDuration(seconds)) throw new Error('请选择有效的录音时长。');
+  const durationMs = seconds * 1000;
   const controller = typeof CaptureController === 'function' ? new CaptureController() : null;
   const stream = await navigator.mediaDevices.getDisplayMedia({
     video: { displaySurface: 'browser' },
@@ -12,7 +15,7 @@ export async function selectFive(signal, progress) {
     surfaceSwitching: 'exclude'
   });
   let ctx, timeout, sampler;
-  const buffer = new ClipBuffer();
+  const buffer = new ClipBuffer(seconds);
   const stop = () => stream.getTracks().forEach(track => track.stop());
   try {
     try { controller?.setFocusBehavior('no-focus-change'); } catch { /* optional */ }
@@ -34,16 +37,22 @@ export async function selectFive(signal, progress) {
       signal.addEventListener('abort', interrupted, { once: true });
       audio.onended = interrupted;
       if (audio.readyState === 'ended') return interrupted();
-      timeout = setTimeout(interrupted, 15000);
+      timeout = setTimeout(interrupted, durationMs + 15_000);
+      let nextProgress = 0;
       sampler.port.onmessage = ({ data }) => {
-        buffer.push(data.samples, Date.now() + (data.end - ctx.currentTime) * 1000);
-        progress(buffer.bufferedMs);
-        if (buffer.bufferedMs < 5000) return;
+        const remaining = (durationMs - buffer.bufferedMs) * ctx.sampleRate / 1000;
+        const block = data.samples.subarray(0, remaining);
+        const end = data.end - (data.samples.length - block.length) / ctx.sampleRate;
+        buffer.push(block, Date.now() + (end - ctx.currentTime) * 1000);
+        if (buffer.bufferedMs >= nextProgress || buffer.bufferedMs === durationMs) {
+          progress(buffer.bufferedMs);
+          nextProgress = buffer.bufferedMs + 100;
+        }
+        if (buffer.bufferedMs < durationMs) return;
         sampler.port.onmessage = null;
+        stop();
         const { wav, range } = buffer.latest();
-        let raw = '';
-        for (let i = 0; i < wav.length; i += 8192) raw += String.fromCharCode(...wav.subarray(i, i + 8192));
-        resolve({ data: btoa(raw), range });
+        resolve({ data: encodeAudio(wav), range });
       };
       source.connect(sampler).connect(ctx.destination);
     });

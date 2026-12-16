@@ -95,11 +95,16 @@ async function exercise(page, client, key) {
   await popup.click('#start');
   await popup.waitForSelector('#stop');
   assert.equal((await state()).connection, 'off');
+  assert.equal((await state()).seconds, 30);
+  assert.equal(await popup.locator('#progress').getAttribute('max'), '30000');
+  assert.equal(await popup.isDisabled('#preview'), true);
   assert.equal((await read()).isError, true);
   await popup.click('#stop');
   await popup.waitForSelector('#start');
   assert.equal((await state()).active, false);
 
+  assert.match((await send('start', { tabId: 1, seconds: 301 })).error, /时长/);
+  await popup.selectOption('#seconds', '5');
   await popup.check('#share');
   await popup.fill('#key', key);
   await popup.click('#start');
@@ -145,7 +150,7 @@ async function exercise(page, client, key) {
 }
 
 const home = await mkdtemp(join(tmpdir(), 'drachenohr-'));
-const server = createDemo(['audio', 'offscreen', 'protocol', 'buffer', 'worker', 'requests', 'companion']
+const server = createDemo(['audio', 'offscreen', 'protocol', 'buffer', 'worker', 'requests', 'companion', 'duration']
   .map(name => ['/' + name + '.js', 'extension/' + name + '.js']));
 let browser, client;
 try {

@@ -18,9 +18,9 @@
     <h2 id="heading">正在核对请求…</h2>
     <p id="detail" aria-live="polite"></p>
     <section class="monitor">
-      <div class="row"><b id="title" dir="auto">尚未选择声音来源</b><strong>5 秒</strong></div>
+      <div class="row"><b id="title" dir="auto">尚未选择声音来源</b><select id="seconds" aria-label="录音时长" hidden></select><strong id="length" hidden></strong></div>
       <canvas height="76" width="680" hidden aria-label="录音波形"></canvas>
-      <progress id="meter" value="0" max="5000"></progress>
+      <progress id="meter" value="0" max="30000" aria-label="录音进度"></progress>
       <div class="row readings">
         <span id="time">等待确认</span>
         <span>单声道 · WAV</span>
@@ -32,10 +32,11 @@
     </label>
     <p id="privacy"></p>
     <p id="error" role="alert" hidden></p>
-    <button class="action" id="choose" hidden>选择标签页，录制接下来 5 秒</button>
+    <button class="action" id="choose" hidden>选择标签页并录音</button>
     <button class="action" id="approve" hidden>仅这一次，加入草稿</button>
     <div class="row links">
       <button id="deny">拒绝并关闭</button>
+      <small id="deadline"></small>
       <a id="download" hidden>下载 WAV</a>
     </div>
   </main>

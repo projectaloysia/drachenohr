@@ -85,7 +85,19 @@ button {
   padding: 2px;
   border: none;
 }
-button:focus-visible, input:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+select {
+  padding: 5px 10px;
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid #3c626d;
+  border-radius: 8px;
+  background: #102734;
+  color: var(--mint);
+  cursor: pointer;
+}
+select:disabled { cursor: default; }
+#settings .length { justify-content: space-between; font-weight: 600; }
+select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 button:hover { filter: brightness(1.12); }
 button:disabled { opacity: .55; cursor: wait; }
 .action {

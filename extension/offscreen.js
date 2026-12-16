@@ -1,20 +1,13 @@
 import { ClipBuffer } from './buffer.js';
 import { address, keyPattern, nonce, proof } from './protocol.js';
+import { encodeAudio } from './duration.js';
 
 let session;
 
-function base64(bytes) {
-  let text = '';
-  for (let i = 0; i < bytes.length; i += 8192) {
-    text += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  }
-  return btoa(text);
-}
-
 function read(s) {
   const clip = s?.buffer.latest();
-  return clip ? { data: base64(clip.wav), range: clip.range }
-    : { error: 'No complete clip yet. Play five seconds without seeking.' };
+  return clip ? { data: encodeAudio(clip.wav), range: clip.range }
+    : { error: 'No complete clip yet. Play the selected duration without seeking.' };
 }
 
 function connect(s, key) {
@@ -66,9 +59,9 @@ function stop() {
   s.context?.close();
 }
 
-async function start({ streamId, id, tabId, key, tabTitle }) {
+async function start({ streamId, id, tabId, key, tabTitle, seconds }) {
   const s = session = {
-    id, tabId, tabTitle, buffer: new ClipBuffer(), connection: key ? 'connecting' : 'off'
+    id, tabId, tabTitle, seconds, buffer: new ClipBuffer(seconds), connection: key ? 'connecting' : 'off'
   };
   s.stream = await navigator.mediaDevices.getUserMedia({
     video: false,
@@ -124,7 +117,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   }
   if (message.type === 'stop') stop();
   respond(!session ? { active: false } : {
-    active: true, share: s.connection !== 'off', connection: s.connection, tabTitle: s.tabTitle,
+    active: true, seconds: s.seconds, share: s.connection !== 'off', connection: s.connection, tabTitle: s.tabTitle,
     bufferedMs: s.buffer.bufferedMs, mediaTime: s.clock?.mediaTime ?? null, paused: !!s.clock?.paused
   });
 });

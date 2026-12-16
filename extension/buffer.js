@@ -1,6 +1,6 @@
+import { DEFAULT_SECONDS, isDuration } from './duration.js';
+
 const HZ = 16_000;
-const DURATION_MS = 5_000;
-const CAPACITY = HZ * DURATION_MS / 1_000;
 const MAX_CLOCK_SKEW_MS = 1_500;
 
 // Encode from the oldest sample forward, including the wrap around the ring.
@@ -28,7 +28,8 @@ function encodeWav(ring, oldest) {
 }
 
 export class ClipBuffer {
-  #samples = new Float32Array(CAPACITY);
+  #samples;
+
   #next = 0;
   #count = 0;
   #segment = 1;
@@ -36,6 +37,11 @@ export class ClipBuffer {
   #endMs = -Infinity;
   #clock = null;
   #anchor = null;
+
+  constructor(seconds = DEFAULT_SECONDS) {
+    if (!isDuration(seconds)) throw new RangeError('Unsupported clip duration');
+    this.#samples = new Float32Array(seconds * HZ);
+  }
 
   get bufferedMs() {
     return this.#count * 1_000 / HZ;
@@ -84,30 +90,31 @@ export class ClipBuffer {
 
     // Clock events and audio arrive on separate channels. A pending worklet
     // block may be entirely or partially from before seeked/resume.
-    const n = Math.min(samples.length, CAPACITY, Math.floor((endMs - this.#fromMs) * HZ / 1_000));
+    const n = Math.min(samples.length, this.#samples.length, Math.floor((endMs - this.#fromMs) * HZ / 1_000));
     if (!n) return;
-    const first = Math.min(n, CAPACITY - this.#next);
+    const first = Math.min(n, this.#samples.length - this.#next);
     this.#samples.set(samples.subarray(samples.length - n, samples.length - n + first), this.#next);
     if (first < n) this.#samples.set(samples.subarray(samples.length - n + first));
-    this.#next = (this.#next + n) % CAPACITY;
-    this.#count = Math.min(CAPACITY, this.#count + n);
+    this.#next = (this.#next + n) % this.#samples.length;
+    this.#count = Math.min(this.#samples.length, this.#count + n);
     // The worklet port preserves sample order, but its estimated wall clock
     // may jitter backwards by a render quantum. Keep the samples in that case.
     this.#endMs = Math.max(endMs, this.#endMs);
   }
 
   latest() {
-    if (this.#count < CAPACITY) return null;
+    if (this.#count < this.#samples.length) return null;
     const endMs = Math.round(this.#endMs);
-    const startMs = endMs - DURATION_MS;
+    const durationMs = this.bufferedMs;
+    const startMs = endMs - durationMs;
     const range = {
-      startMs, endMs, durationMs: DURATION_MS, segment: this.#segment,
+      startMs, endMs, durationMs, segment: this.#segment,
       mediaStart: null, mediaEnd: null, rate: null
     };
     const clock = this.#anchor;
     if (clock && Math.abs(endMs - clock.atMs) <= MAX_CLOCK_SKEW_MS) {
       const mediaEnd = clock.mediaTime + (endMs - clock.atMs) * clock.rate / 1_000;
-      range.mediaStart = Math.max(0, mediaEnd - DURATION_MS * clock.rate / 1_000);
+      range.mediaStart = Math.max(0, mediaEnd - durationMs * clock.rate / 1_000);
       range.mediaEnd = Math.max(0, mediaEnd);
       range.rate = clock.rate;
     }

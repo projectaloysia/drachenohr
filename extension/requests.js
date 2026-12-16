@@ -1,6 +1,10 @@
+import { base64Length, isDuration } from './duration.js';
+
 // A ChatGPT content script can ask for a dialog, never for raw samples.
 // Only the extension-owned dialog with this request id can authorize delivery.
-const lifetime = 120_000;
+// Leave time to both record and audition a full five minutes before approval.
+// This deadline is independent of the shorter opt-in grant for later requests.
+const lifetime = 15 * 60_000;
 const origin = 'https://chatgpt.com';
 const page = 'listen.html';
 const expired = '请求已失效。请从当前对话重新发起。';
@@ -95,14 +99,14 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
           r.source = session.tabTitle;
         }
       }
-      if (local && !r.clip) throw new Error('尚未缓存完整的五秒音频。');
+      if (local && !r.clip) throw new Error('尚未缓存所选时长的完整音频。');
       if (pending !== r) throw new Error(expired);
       if (!local && !m.background && sender.tab.active && r.clip &&
           matches(await activeGrant(r.sessionId), r, time())) {
         return await deliver(r, r.clip, false);
       }
       const win = await api.windows.create({
-        type: 'popup', focused: true, width: 458, height: 570,
+        type: 'popup', focused: true, width: 458, height: 610,
         url: api.runtime.getURL(page) + '#' + r.id
       });
       r.windowId = win.id;
@@ -133,8 +137,11 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
     }
     if (m.type === 'accept' && !r.local) {
       const clip = r.clip || m.clip;
-      if (typeof clip?.data !== 'string' || clip.data.length !== 213392 ||
-          clip.range?.durationMs !== 5000) throw new Error('音频片段不完整。');
+      const ms = clip?.range?.durationMs;
+      if (!Number.isInteger(ms) || !isDuration(ms / 1000) ||
+          typeof clip.data !== 'string' || clip.data.length !== base64Length(ms / 1000)) {
+        throw new Error('音频片段不完整。');
+      }
       return await deliver(r, clip, m.remember === true);
     }
     if (m.type === 'alive') return { ok: true };

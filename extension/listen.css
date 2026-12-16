@@ -14,5 +14,6 @@ audio { display: block; width: 100%; height: 33px; margin-top: 10px; }
 #privacy.extended { color: var(--amber); }
 .links { margin-top: 12px; justify-content: space-between; }
 a { color: var(--mint); text-underline-offset: 3px; }
+#deadline { color: var(--muted); margin: 0; }
 #deny { color: #d2dfe7; }
 #choose, #approve { margin-top: 12px; }

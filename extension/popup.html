@@ -20,15 +20,16 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 6.5h2"/></svg>
         <b id="title" dir="auto">当前标签页</b>
       </div>
-      <progress id="progress" max="5000" value="0" aria-label="已缓存的音频长度"></progress>
+      <progress id="progress" max="30000" value="0" aria-label="已缓存的音频长度"></progress>
       <div class="row readings">
-        <span>缓存 <strong id="duration">0.0</strong> / 5 秒</span>
+        <span>缓存 <strong id="duration">0.0</strong> / <span id="limit">30</span> 秒</span>
         <span id="clock">播放器时间未知</span>
       </div>
     </section>
 
     <form id="settings">
-      <p id="web-hint">在视频页开启本地缓存，就能回听刚才的五秒。也可直接在 ChatGPT 网页点龙之耳选择声音来源。</p>
+      <label class="row length">缓存时长<select id="seconds"></select></label>
+      <p id="web-hint">在视频页开启缓存，可回听最近一段声音。也可从 ChatGPT 网页发起一次录音。</p>
       <label class="row permission">
         <input type="checkbox" id="share" aria-describedby="privacy" aria-controls="pairing">
         允许 MCP 客户端读取本次音频
@@ -61,7 +62,7 @@
       <b id="connection" role="status"></b>
       <p id="scope"></p>
       <button type="button" id="revoke" hidden>撤销网页持续授权</button>
-      <button class="action quiet" type="button" id="preview" disabled>试听或下载最近 5 秒</button>
+      <button class="action quiet" type="button" id="preview" disabled>试听或下载缓存</button>
       <button class="action" id="stop">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor"/></svg>
         停止采集并清空缓存

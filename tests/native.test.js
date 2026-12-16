@@ -9,21 +9,43 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { connectNative, disconnect, nativeState } from '../extension/companion.js';
+import { DURATIONS, MAX_FRAME_BYTES } from '../extension/duration.js';
 import { origin } from '../src/bridge.js';
 import { validateClip } from '../src/native.js';
 import { connectWithEnv } from './client.js';
 
 const wav = await readFile(new URL('../fixtures/01.wav', import.meta.url));
 const data = wav.toString('base64');
-const range = { startMs: 2500, endMs: 7500, durationMs: 5000, segment: 1,
+const range = { startMs: 1700000000000, endMs: 1700000005000, durationMs: 5000, segment: 1,
   mediaStart: null, mediaEnd: null, rate: null };
 
-test('MCP accepts only fixed-length canonical audio and validated timing metadata', () => {
+function clip(seconds) {
+  const bytes = Buffer.alloc(44 + seconds * 32000);
+  wav.copy(bytes, 0, 0, 44);
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.writeUInt32LE(bytes.length - 44, 40);
+  bytes.fill(wav.subarray(44), 44);
+  return { data: bytes.toString('base64'), range: {
+    ...range, durationMs: seconds * 1000, endMs: range.startMs + seconds * 1000
+  } };
+}
+
+test('MCP accepts canonical PCM only for supported durations and matching timestamps', () => {
   assert.deepEqual(validateClip({ data, range: { ...range, extra: 1 } }), { data, range });
+  for (const seconds of DURATIONS) {
+    const sample = clip(seconds);
+    assert.equal(validateClip(sample).range.durationMs, seconds * 1000);
+  }
+  for (const offset of [4, 16, 20, 22, 24, 28, 32, 34, 40]) {
+    const corrupt = Buffer.from(wav);
+    corrupt[offset] ^= 1;
+    assert.match(validateClip({ data: corrupt.toString('base64'), range }).error, /Invalid/);
+  }
   for (const invalid of [
-    {}, { data: data.slice(4), range }, { data: 'AAAA' + data.slice(4), range },
-    { data, range: { ...range, endMs: 7510 } }, { data, range: { ...range, segment: -1 } },
-    { data, range: { ...range, rate: 'invalid' } }
+    {}, clip(7), { data: data.slice(4), range }, { data: 'AAAA' + data.slice(4), range },
+    { data, range: { ...range, endMs: range.endMs + 1 } }, { data, range: { ...range, segment: -1 } },
+    { data, range: { ...range, rate: 'invalid' } }, { data, range: clip(30).range },
+    { data, range: { ...range, mediaStart: 9, mediaEnd: 5, rate: 1 } }
   ]) assert.match(validateClip(invalid).error, /Invalid/);
 });
 
@@ -91,7 +113,7 @@ function send(stream, message) {
 
 const csc = join(process.env.WINDIR || '', 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
 test('Chrome native host serves simultaneous MCP readers only during explicit sharing', {
-  skip: process.platform !== 'win32' || !existsSync(csc), timeout: 20000
+  skip: process.platform !== 'win32' || !existsSync(csc), timeout: 60000
 }, async t => {
   // A unique profile guarantees we never contact a user's active host.
   const home = await mkdtemp(join(tmpdir(), 'drachenohr-native-'));
@@ -125,6 +147,9 @@ test('Chrome native host serves simultaneous MCP readers only during explicit sh
   assert.equal(refused.stdout.length, 0);
   assert.equal(launch(url, Buffer.from([255, 255, 255, 255])).status, 3);
   assert.equal(launch(url, Buffer.from([6, 0, 0, 0, 123])).status, 3);
+  const oversized = Buffer.alloc(4);
+  oversized.writeUInt32LE(MAX_FRAME_BYTES + 1);
+  assert.equal(launch(url, oversized).status, 3);
 
   clients.push(await connectWithEnv(env), await connectWithEnv(env));
   const read = client => client.callTool({ name: 'hear_latest', arguments: {} });
@@ -135,19 +160,27 @@ test('Chrome native host serves simultaneous MCP readers only during explicit sh
   const next = async () => (await iterator.next()).value;
   assert.deepEqual(await next(), { type: 'ready' });
   assert.notEqual(launch(url, '').status, 0, 'A second profile cannot replace the current owner');
-  const pending = Promise.all(clients.map(read));
-  const first = await next();
-  const second = await next();
-  assert.equal(first.type, 'latest');
-  assert.equal(second.type, 'latest');
-  assert.notEqual(first.id, second.id);
-  send(host.stdin, { id: 'unknown', error: 'ignore stale response' });
-  send(host.stdin, { id: second.id, data, range });
-  send(host.stdin, { id: first.id, data, range });
-  for (const result of await pending) {
+  for (const seconds of DURATIONS) {
+    const sample = clip(seconds);
+    const first = read(clients[0]);
+    const request = await next();
+    assert.equal(request.type, 'latest');
+    // Two clients can wait concurrently. Reverse the replies to verify that
+    // the native host routes the longest clip to the right MCP request.
+    if (seconds === 300) {
+      const second = read(clients[1]);
+      const other = await next();
+      assert.notEqual(other.id, request.id);
+      send(host.stdin, { id: 'unknown', error: 'ignore stale response' });
+      send(host.stdin, { id: other.id, data, range });
+      assert.ok((await second).content[1].data === data);
+    }
+    send(host.stdin, { id: request.id, ...sample });
+    const result = await first;
     assert.ok(!result.isError);
     assert.equal(result.content[1].mimeType, 'audio/wav');
-    assert.equal(result.content[1].data, data);
+    assert.equal(JSON.parse(result.content[0].text).durationMs, seconds * 1000);
+    assert.ok(result.content[1].data === sample.data);
   }
 
   const waiting = read(clients[0]);

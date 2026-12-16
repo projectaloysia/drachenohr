@@ -6,7 +6,7 @@
   const runtime = chrome.runtime;
   const marker = '[[DRACHENOHR:LISTEN]]';
   const prompt = '我在当前对话启用了龙之耳。需要听其他标签页的声音时，请另起一行单独写 ' +
-    marker + '，不要加引号、标点或代码块，然后等我发来 5 秒录音。收到录音后再分析，' +
+    marker + '，不要加引号、标点或代码块，然后等我选择时长并发来录音。收到录音后再分析，' +
     '如果无法听音请如实说明。无需听音时请不要复述这个标记。';
   const editorSelector = '#prompt-textarea, [data-testid="composer-text-input"][contenteditable="true"]';
   const chatPath = path => /^\/(?:c\/[^/]+|g\/[^/]+(?:\/c\/[^/]+)?)?\/?$/.test(path);
@@ -105,7 +105,7 @@
   const fallback = add(panel, 'textarea');
   fallback.setAttribute('aria-label', '唤听指令');
   fallback.readOnly = fallback.hidden = true;
-  button(panel, '听 5 秒', () => request('manual'), 'listen');
+  button(panel, '选择时长并听音', () => request('manual'), 'listen');
   add(panel, 'small', '只尝试添加附件，消息由你发送。');
   button(panel, '撤销持续授权', revoke, 'revoke');
   const toast = add(root, 'div', '', 'toast');
@@ -226,7 +226,7 @@
     if (!runtime.id) return say('扩展已更新，请刷新对话。');
     endTurn();
     toggle(false);
-    const ticket = { route, expires: Date.now() + 120000 };
+    const ticket = { route, expires: Date.now() + 15 * 60_000 };
     const previous = pending;
     pending = ticket;
     sending = true;
@@ -297,17 +297,45 @@
     request('assistant');
   }
 
-  function deliver(data) {
+  // Plain content scripts cannot statically import duration.js. Check the
+  // allowed sizes before allocating memory or touching the draft.
+  function decodeWav(data, range) {
+    const duration = range?.durationMs;
+    if (!Number.isInteger(duration) || ![5, 15, 30, 60, 120, 180, 300].includes(duration / 1000))
+      throw new Error('录音时长无效。');
+    const length = 44 + duration * 32; // 16 samples/ms, mono PCM16.
+    if (typeof data !== 'string' || data.length !== Math.ceil(length / 3) * 4)
+      throw new Error('录音长度与所选时长不符。');
+
+    // 300 seconds is 9.6 MB. Keep intermediate strings bounded on Chrome 116.
+    const wav = new Uint8Array(length);
+    let pos = 0;
+    const chunk = 32768; // Multiple of four base64 characters.
+    try {
+      for (let i = 0; i < data.length; i += chunk) {
+        const raw = atob(data.slice(i, i + chunk));
+        for (let j = 0; j < raw.length; j++) wav[pos++] = raw.charCodeAt(j);
+      }
+    } catch { throw new Error('无法解码录音。'); }
+    const view = new DataView(wav.buffer);
+    const u32 = at => view.getUint32(at, true);
+    const u16 = at => view.getUint16(at, true);
+    const tag = (at, text) => String.fromCharCode(...wav.subarray(at, at + text.length)) === text;
+    if (pos !== length || !tag(0, 'RIFF') || u32(4) !== length - 8 || !tag(8, 'WAVEfmt ') ||
+        u32(16) !== 16 || u16(20) !== 1 || u16(22) !== 1 || u32(24) !== 16000 ||
+        u32(28) !== 32000 || u16(32) !== 2 || u16(34) !== 16 ||
+        !tag(36, 'data') || u32(40) !== length - 44)
+      throw new Error('录音不是完整的单声道 16 kHz PCM16 WAV。');
+    return wav;
+  }
+
+  function deliver(data, range) {
     const input = editor();
     if (!input || input.matches('[disabled], [aria-disabled="true"]'))
       throw new Error('没有找到可用的输入框，请下载 WAV 后手动添加。');
-    if (typeof data !== 'string' || data.length !== 213392) throw new Error('录音长度异常。');
-    const wav = atob(data);
-    if (wav.length !== 160044 || !wav.startsWith('RIFF') || wav.slice(8, 12) !== 'WAVE')
-      throw new Error('录音格式异常。');
+    const wav = decodeWav(data, range);
     const transfer = new DataTransfer();
-    transfer.items.add(new File([Uint8Array.from(wav, c => c.charCodeAt(0))],
-      'Drachenohr-' + Date.now() + '.wav', { type: 'audio/wav' }));
+    transfer.items.add(new File([wav], 'Drachenohr-' + Date.now() + '.wav', { type: 'audio/wav' }));
     const form = input.closest('form');
     const candidates = [...(form?.querySelectorAll('input[type=file]') || []),
       document.querySelector('input#upload-files[type=file]')];
@@ -337,7 +365,7 @@
       return reply({ error: '原请求已失效，请重新请求。' });
     pending = null;
     try {
-      deliver(message.data);
+      deliver(message.data, message.range);
       reply({ ok: true });
     } catch (error) {
       say(error.message);

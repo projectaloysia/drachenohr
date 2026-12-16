@@ -12,19 +12,30 @@ const eq = (a, b) => typeof a === 'string' && path.normalize(a).toLowerCase() ==
 function run(exe, args) {
   return spawnSync(exe, args, {cwd:root, windowsHide:true, timeout:30000, encoding:'utf8', stdio:['ignore','pipe','pipe']});
 }
-// Updating a named MCP server can discard settings on that server. Only update
-// the unmodified, two-line entry created by the original Windows installer.
+// Marker files written by the original installers contain their embedded ZIP digest.
+const releases = [
+  ['Drachenohr', '0.1.0', 'F935CEB43825D830B92B7964A4BC0C8E40A5B07B93113F7EFF5E3B1B6CA3092C'],
+  ['Drachenohr-0.2.0', '0.2.0', '5031408DB32FD162C316848EC2D85873E14F8AFFCDC2BF18D06BB610A2271851']
+];
+// Updating a named MCP server can discard its settings. Only update the
+// unmodified, two-line entry created by a known Windows installer.
 function stockLegacy(conf) {
-  const old = path.join(process.env.LOCALAPPDATA, 'Programs', 'Drachenohr');
   const t = conf.transport;
-  if (!conf.enabled || !t || t.type !== 'stdio' || t.args?.length !== 1 ||
-      !eq(t.command, path.join(old, 'node.exe')) ||
-      !eq(t.args[0], path.join(old, 'src', 'server.js')) ||
-      !fs.existsSync(path.join(old, '.installed-0.1.0'))) return false;
+  if (!conf.enabled || !t || t.type !== 'stdio' || t.args?.length !== 1) return false;
+  const stock = releases.some(([dir, version, digest]) => {
+    const old = path.join(process.env.LOCALAPPDATA, 'Programs', dir);
+    if (!eq(t.command, path.join(old, 'node.exe')) || !eq(t.args[0], path.join(old, 'src', 'server.js')))
+      return false;
+    const marker = path.join(old, '.installed-' + version);
+    const info = fs.lstatSync(marker, {throwIfNoEntry: false});
+    return info?.isFile() && info.size === digest.length && fs.lstatSync(old).isDirectory() &&
+      fs.readFileSync(marker, 'utf8') === digest;
+  });
+  if (!stock) return false;
   const home = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
   const text = fs.readFileSync(path.join(home, 'config.toml'), 'utf8');
   const group = text.split(/^\s*\[/m).find(section => section.startsWith('mcp_servers.drachenohr]'));
-  if (!group || /^\s*\[mcp_servers\.drachenohr\./m.test(text)) return false;
+  if (!group || /^\s*\[\s*['"]?mcp_servers['"]?\s*\.\s*['"]?drachenohr['"]?\s*\./m.test(text)) return false;
   const lines = group.trimEnd().split(/\r?\n/).map(x => x.trim());
   return lines.length === 3 && lines[0] === 'mcp_servers.drachenohr]' &&
     /^command = (?:"[^"]*"|'[^']*')$/.test(lines[1]) &&

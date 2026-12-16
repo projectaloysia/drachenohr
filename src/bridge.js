@@ -3,6 +3,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import manifest from '../extension/manifest.json' with { type: 'json' };
 import { address as defaultAddress, keyPattern, nonce, proof } from '../extension/protocol.js';
 import { readKey } from './pair.js';
+import { MAX_FRAME_BYTES } from '../extension/duration.js';
 
 const id = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex')
   .slice(0, 32).replace(/./g, c => String.fromCharCode(97 + parseInt(c, 16)));
@@ -17,7 +18,7 @@ export function createBridge() {
   let active;
   const pending = new Map();
   const server = new WebSocketServer({
-    host: '127.0.0.1', port, maxPayload: 220000,
+    host: '127.0.0.1', port, maxPayload: MAX_FRAME_BYTES,
     verifyClient: ({ origin: sender, req }) =>
       sender === origin && req.headers.host === address && req.url === '/'
   });
@@ -41,6 +42,7 @@ export function createBridge() {
     let expected;
     socket.on('message', async raw => {
       try {
+        if (stage !== 'paired' && raw.length > 512) return socket.terminate();
         const msg = JSON.parse(raw);
         if (stage === 'hello' && keyPattern.test(msg.client)) {
           stage = 'busy';
@@ -74,7 +76,7 @@ export function createBridge() {
     if (pending.size >= 4) return { error: 'Too many pending reads.' };
     const id = randomUUID();
     return new Promise(resolve => {
-      const timer = setTimeout(() => pending.get(id)({ error: 'Capture timed out.' }), 3000);
+      const timer = setTimeout(() => pending.get(id)?.({ error: 'Capture timed out.' }), 20_000);
       pending.set(id, result => {
         clearTimeout(timer);
         pending.delete(id);

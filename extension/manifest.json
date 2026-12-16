@@ -1,7 +1,7 @@
 {
   "name": "Drachenohr · 龙之耳",
-  "description": "在 ChatGPT 网页请求听音，确认后分享指定标签页的五秒声音。支持本地试听、下载和可选的 MCP 客户端。",
-  "version": "0.2.0",
+  "description": "在 ChatGPT 网页请求听音，确认后分享指定标签页的声音。默认 30 秒，最长 5 分钟。支持本地试听、下载和可选的 MCP 客户端。",
+  "version": "0.2.1",
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvmRfoDKlSTETIWn6n5lgLwwERbdhzBHmixlPiYub1rDCjaedan1c6litj6L71rdkkDIVTJ8mfY/lPYJdoBORNMTovRn3A0yyb6dNXIx5RiOF2Oi+NljIxtWgt31tKk58/mYdEyuD5/1hxshXQwl9mxGmbYsWxPVR9Uep6GWOPWrm+zTvPfi1pA+7grzJ4Jy711jw+oS6PitGCWcmKh7CoUIRg+RkY8FcmXBzSKOUZMHpc6tSTC/e/YeR4yU3P8KhJamq6iDdwkMMdRaly29USnyIdheXhHGgkef32ZL763/uvH6BB1YyUKSX3CIqniNIu93XFZaiSteJyI1CKGwwRwIDAQAB",

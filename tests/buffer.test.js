@@ -1,12 +1,103 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ClipBuffer } from '../extension/buffer.js';
+import { base64Length, decodeAudio, DEFAULT_SECONDS, DURATIONS, encodeAudio, wavBytes } from '../extension/duration.js';
 
 const samples = (ms, value = 0) => new Float32Array(ms * 16).fill(value);
 const pcm = wav => Buffer.from(wav.buffer, 44);
 
-test('exports exactly the last five seconds as a mono 16 kHz PCM16 WAV', () => {
+test('30-second default and exactly seven supported numeric presets', () => {
+  assert.equal(DEFAULT_SECONDS, 30);
+  assert.deepEqual(DURATIONS, [5, 15, 30, 60, 120, 180, 300]);
+  for (const seconds of [null, '5', -1, 0, 1, 5.1, 10, 299, 301, NaN, Infinity]) {
+    assert.throws(() => new ClipBuffer(seconds), RangeError);
+  }
   const buffer = new ClipBuffer();
+  buffer.push(samples(29_999), 29_999);
+  assert.equal(buffer.latest(), null);
+  buffer.push(samples(1), 30_000);
+  assert.equal(buffer.latest().range.durationMs, 30_000);
+});
+
+for (const seconds of DURATIONS) {
+  test(seconds + '-second clip requires a full window and exports matching WAV and media times', () => {
+    const buffer = new ClipBuffer(seconds);
+    const ms = seconds * 1_000;
+    buffer.clock({ atMs: 0, mediaTime: 15, rate: 1.5 });
+    const block = samples(1_000, 0.5);
+    for (let end = 1_000; end < ms; end += 1_000) buffer.push(block, end);
+    buffer.push(block.subarray(0, -16), ms - 1);
+    assert.equal(buffer.bufferedMs, ms - 1);
+    assert.equal(buffer.latest(), null);
+    buffer.push(block.subarray(-16), ms);
+    buffer.clock({ atMs: ms, mediaTime: 15 + seconds * 1.5, rate: 1.5 });
+    const { wav, range } = buffer.latest();
+    assert.deepEqual(range, {
+      startMs: 0, endMs: ms, durationMs: ms, segment: 1,
+      mediaStart: 15, mediaEnd: 15 + seconds * 1.5, rate: 1.5
+    });
+    assert.equal(wav.byteLength, 44 + ms * 32);
+    assert.equal(wav.byteLength, wavBytes(seconds));
+    const header = new DataView(wav.buffer);
+    assert.equal(header.getUint32(4, true), wav.byteLength - 8);
+    assert.equal(header.getUint32(40, true), ms * 32);
+    assert.equal(header.getUint32(24, true), 16_000);
+  });
+}
+
+test('a five-minute WAV round-trips in browsers without native base64 methods', t => {
+  // The fallback is still needed on the minimum supported version of Chrome.
+  const bytes = new Uint8Array(wavBytes(300));
+  for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251;
+  Object.defineProperty(bytes, 'toBase64', { value: undefined });
+  const before = Object.getOwnPropertyDescriptor(Uint8Array, 'fromBase64');
+  if (before) {
+    Object.defineProperty(Uint8Array, 'fromBase64', { value: undefined });
+    t.after(() => Object.defineProperty(Uint8Array, 'fromBase64', before));
+  }
+  const encoded = encodeAudio(bytes);
+  assert.equal(encoded.length, base64Length(300));
+  assert.equal(encoded, Buffer.from(bytes.buffer).toString('base64'));
+  assert.ok(Buffer.from(bytes.buffer).equals(decodeAudio(encoded)));
+});
+
+test('300-second ring wraps in order and trims oversized blocks from the front', () => {
+  const buffer = new ClipBuffer(300);
+  buffer.push(samples(2_000, -1), 2_000);
+  buffer.push(samples(298_000, 0.5), 300_000);
+  buffer.push(samples(2_000, 1), 302_000);
+  const first = buffer.latest();
+  const data = pcm(first.wav);
+  assert.equal(buffer.bufferedMs, 300_000);
+  assert.equal(first.range.startMs, 2_000);
+  assert.equal(first.range.endMs, 302_000);
+  assert.equal(data.readInt16LE(0), 16384);
+  assert.equal(data.readInt16LE(298_000 * 32 - 2), 16384);
+  assert.equal(data.readInt16LE(298_000 * 32), 32767);
+  assert.equal(data.readInt16LE(data.length - 2), 32767);
+
+  // This block begins with an extra millisecond, while the write head is
+  // already offset. The old ring and that extra prefix must both be absent.
+  const oversized = samples(300_001, -1);
+  oversized.fill(1, 0, 16);
+  oversized[16] = -0.25;
+  oversized[oversized.length - 1] = 0.25;
+  buffer.push(oversized, 602_001);
+  const { range, wav } = buffer.latest();
+  const tail = pcm(wav);
+  assert.equal(range.startMs, 302_001);
+  assert.equal(range.durationMs, 300_000);
+  assert.equal(tail.length, 9_600_000);
+  assert.equal(tail.readInt16LE(0), -8192);
+  assert.equal(tail.readInt16LE(2), -32768);
+  assert.equal(tail.readInt16LE(tail.length - 2), 8192);
+  assert.equal(data.readInt16LE(0), 16384); // Already exported clips are frozen.
+  buffer.clear();
+  assert.equal(buffer.latest(), null);
+});
+
+test('exports exactly the last five seconds as a mono 16 kHz PCM16 WAV', () => {
+  const buffer = new ClipBuffer(5);
   buffer.push(samples(2_000, 1), 2_000);
   buffer.push(samples(2_999, -1), 4_999);
   assert.equal(buffer.bufferedMs, 4_999);
@@ -41,7 +132,7 @@ test('exports exactly the last five seconds as a mono 16 kHz PCM16 WAV', () => {
 });
 
 test('seeking invalidates the old clip and trims delayed blocks straddling seeked', () => {
-  const buffer = new ClipBuffer();
+  const buffer = new ClipBuffer(5);
   buffer.clock({ atMs: 0, mediaTime: 10 });
   buffer.push(samples(5_000, -1), 5_000);
   const before = buffer.latest();
@@ -67,7 +158,7 @@ test('seeking invalidates the old clip and trims delayed blocks straddling seeke
 });
 
 test('a pause holds the last clip and resume starts a fresh one at the new speed', () => {
-  const buffer = new ClipBuffer();
+  const buffer = new ClipBuffer(5);
   buffer.clock({ atMs: 0, mediaTime: 10 });
   buffer.push(samples(5_000), 5_000);
   buffer.clock({ atMs: 5_000, mediaTime: 15, paused: true });
@@ -88,7 +179,7 @@ test('a pause holds the last clip and resume starts a fresh one at the new speed
 });
 
 test('ordinary clock jitter is tolerated, stale and unavailable clocks yield unknown media time', () => {
-  const buffer = new ClipBuffer();
+  const buffer = new ClipBuffer(5);
   buffer.clock({ atMs: 0, mediaTime: 0 });
   buffer.push(samples(5_000), 5_000);
   assert.equal(buffer.latest().range.mediaEnd, null);
@@ -102,7 +193,7 @@ test('ordinary clock jitter is tolerated, stale and unavailable clocks yield unk
 });
 
 test('a discontinuous player or audio clock cannot splice two scenes', () => {
-  const buffer = new ClipBuffer();
+  const buffer = new ClipBuffer(5);
   buffer.clock({ atMs: 0, mediaTime: 8 });
   buffer.push(samples(5_000), 5_000);
   buffer.clock({ atMs: 5_000, mediaTime: 3 });
@@ -115,7 +206,7 @@ test('a discontinuous player or audio clock cannot splice two scenes', () => {
 });
 
 test('render clock jitter between ordered worklet blocks loses no samples', () => {
-  const buffer = new ClipBuffer();
+  const buffer = new ClipBuffer(5);
   buffer.push(samples(4_984), 4_995);
   buffer.push(samples(8, 1), 4_992);
   buffer.push(samples(8), 5_000);
@@ -124,7 +215,7 @@ test('render clock jitter between ordered worklet blocks loses no samples', () =
 });
 
 test('queued tab audio is drained even if playing follows seeked immediately', () => {
-  const buffer = new ClipBuffer();
+  const buffer = new ClipBuffer(5);
   buffer.clock({ atMs: 1000, mediaTime: 12, seeked: true, paused: true });
   buffer.clock({ atMs: 1005, mediaTime: 12, paused: false });
   buffer.push(samples(200, -1), 1200);

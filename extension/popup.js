@@ -1,4 +1,14 @@
+import { durationLabel, initDuration } from './duration.js';
+
 const $ = id => document.getElementById(id);
+const duration = $('seconds');
+initDuration(duration);
+duration.onchange = () => setLimit(Number(duration.value));
+function setLimit(seconds) {
+  $('limit').textContent = seconds;
+  $('progress').max = seconds * 1000;
+  $('preview').textContent = '试听或下载最近 ' + durationLabel(seconds);
+}
 const share = $('share');
 const key = $('key');
 const manual = $('manual');
@@ -61,6 +71,7 @@ function render(next) {
   $('state').textContent = !active ? '未采集' : paused ? '播放暂停' : '采集中';
   $('state').classList.toggle('live', active);
   $('state').classList.toggle('paused', active && paused);
+  setLimit(active ? next.seconds : Number(duration.value));
   $('progress').value = active ? bufferedMs : 0;
   $('duration').textContent = (Math.floor($('progress').value / 100) / 10).toFixed(1);
   $('clock').textContent = active ? playerTime(next.mediaTime) : '等待开始';
@@ -73,7 +84,7 @@ function render(next) {
       : connected ? '已连接本地 MCP 服务'
       : connection === 'error' ? '连接失败' : '正在连接本地 MCP 客户端…';
     $('scope').textContent = !next.share ? '未向桌面客户端共享。网页授权单独管理。'
-      : connected ? '客户端可按需读取最近 5 秒，并可能发送给远程模型。'
+      : connected ? '客户端可按需读取最近 ' + durationLabel(next.seconds) + '，并可能发送给远程模型。'
       : '请检查 MCP 服务是否已启动。停止采集后可更换配对码。';
   }
 }
@@ -105,7 +116,8 @@ async function request(type, options = {}) {
       busy = false;
       for (const button of document.querySelectorAll('button')) button.disabled = false;
       $('start').disabled = !status || !tab;
-      $('preview').disabled = !(status?.bufferedMs >= 5000);
+      duration.disabled = !!status?.active;
+      $('preview').disabled = !(status?.active && status.bufferedMs >= status.seconds * 1000);
       timer = setTimeout(() => request('status'), 500);
     }
   }
@@ -129,7 +141,7 @@ $('stop').addEventListener('click', () => request('stop'));
 $('settings').addEventListener('submit', event => {
   event.preventDefault();
   if (!busy && tab) request('start', {
-    tabId: tab.id,
+    tabId: tab.id, seconds: Number(duration.value),
     share: share.checked,
     native: share.checked && !manual.checked,
     key: key.disabled ? '' : key.value
