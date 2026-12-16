@@ -7,11 +7,6 @@ export const base64Length = seconds => 4 * Math.ceil(wavBytes(seconds) / 3);
 export const MAX_FRAME_BYTES = base64Length(DURATIONS.at(-1)) + 8192;
 
 export const durationLabel = seconds => seconds < 60 ? seconds + ' 秒' : (seconds / 60) + ' 分钟';
-export function initDuration(select) {
-  for (const seconds of DURATIONS) select.add(new Option(durationLabel(seconds), seconds));
-  select.value = DEFAULT_SECONDS;
-}
-
 export function encodeAudio(bytes) {
   if (bytes.toBase64) return bytes.toBase64();
   const parts = [];

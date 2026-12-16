@@ -1,19 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bounds, snapshot, displayTime } from '../extension/timeline.js';
+import { partition, snapshot, displayTime } from '../extension/timeline.js';
 import { audioSource, pageId } from '../extension/bili-source.js';
 import { sourceUrl, watchServer } from '../src/watch.js';
 
 const video = 'https://www.bilibili.com/video/BV1qJUuzcEoi/';
-test('timeline centres, clamps at either edge and supports clips shorter than the window', () => {
-  assert.deepEqual(bounds(0, 65.48), { start: 0, end: 9000 });
-  assert.deepEqual(bounds(33, 65.48), { start: 28500, end: 37500 });
-  assert.deepEqual(bounds(65, 65.48), { start: 56480, end: 65480 });
-  assert.deepEqual(bounds(10.125, 65, 3), { start: 8625, end: 11625 });
-  assert.deepEqual(bounds(3, 4.125), { start: 0, end: 4125 });
+test('static WAVs cover the track exactly once and avoid tiny tails', () => {
+  for (const ms of [1, 9000, 9001, 11999, 12000, 24008, 65480, 1200000]) {
+    const clips = partition(ms);
+    assert.equal(clips[0].start, 0);
+    assert.equal(clips.at(-1).end, ms);
+    for (let i = 0; i < clips.length; i++) {
+      assert.ok(clips[i].end > clips[i].start);
+      assert.ok(clips[i].end - clips[i].start < 12000);
+      if (i) assert.equal(clips[i - 1].end, clips[i].start);
+      if (ms >= 3000) assert.ok(clips[i].end - clips[i].start >= 3000);
+    }
+  }
+  assert.deepEqual(partition(65480).at(-1), { start: 54000, end: 65480 });
   assert.equal(displayTime(65480), '01:05.480');
-  for (const size of [0, 1.2, '3', 31]) assert.throws(() => bounds(0, 10, size));
-  for (const time of [Infinity, NaN]) assert.throws(() => bounds(time, 10));
+  for (const invalid of [0, -1, 1.5, NaN, Infinity]) assert.throws(() => partition(invalid));
 });
 test('snapshots point at exact PCM samples, with an independent RIFF header', () => {
   const samples = new Float32Array(32000);

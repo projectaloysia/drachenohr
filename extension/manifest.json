@@ -1,7 +1,7 @@
 {
   "name": "Drachenohr · 龙之耳",
-  "description": "自动提取 B 站视频独立音轨，随播放进度提供本机 WAV 片段。无需修改对话或手动上传。保留标签页录音和可选 MCP 共享。",
-  "version": "0.5.0",
+  "description": "自动准备 B 站视频的静态原声片段，随播放进度定位。不访问聊天页面，不弹录音窗，不写入剪贴板。",
+  "version": "0.5.1",
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvmRfoDKlSTETIWn6n5lgLwwERbdhzBHmixlPiYub1rDCjaedan1c6litj6L71rdkkDIVTJ8mfY/lPYJdoBORNMTovRn3A0yyb6dNXIx5RiOF2Oi+NljIxtWgt31tKk58/mYdEyuD5/1hxshXQwl9mxGmbYsWxPVR9Uep6GWOPWrm+zTvPfi1pA+7grzJ4Jy711jw+oS6PitGCWcmKh7CoUIRg+RkY8FcmXBzSKOUZMHpc6tSTC/e/YeR4yU3P8KhJamq6iDdwkMMdRaly29USnyIdheXhHGgkef32ZL763/uvH6BB1YyUKSX3CIqniNIu93XFZaiSteJyI1CKGwwRwIDAQAB",
@@ -11,8 +11,7 @@
     { "resources": ["timeline.js", "duration.js", "buffer.js", "bili-source.js"], "matches": ["https://www.bilibili.com/*"] }
   ],
   "content_scripts": [
-    { "matches": ["https://www.bilibili.com/video/*"], "js": ["bili.js"], "css": ["timeline.css"], "run_at": "document_idle", "all_frames": false },
-    { "matches": ["https://chatgpt.com/*"], "js": ["chat.js"], "run_at": "document_idle", "all_frames": false }
+    { "matches": ["https://www.bilibili.com/video/*"], "js": ["bili.js"], "css": ["timeline.css"], "run_at": "document_idle", "all_frames": false }
   ],
   "action": { "default_popup": "popup.html", "default_title": "Drachenohr · 龙之耳" },
   "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },

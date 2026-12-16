@@ -1,7 +1,6 @@
 import { DEFAULT_SECONDS, isDuration } from './duration.js';
 import { keyPattern } from './protocol.js';
 import { connectNative, disconnect, nativeState } from './companion.js';
-import { createRequests } from './requests.js';
 
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
@@ -25,25 +24,22 @@ const recorder = (type, payload = {}) =>
   chrome.runtime.sendMessage({ target: 'recorder', type, ...payload });
 const getSession = async () => (await chrome.storage.session.get('session')).session;
 const snapshot = id => recorder('snapshot', { id });
-const web = createRequests(chrome, snapshot, getSession);
 
 async function status() {
   const { key } = await chrome.storage.local.get('key');
   const state = (await hasRecorder()) ? await recorder('status') : { active: false };
   const session = await getSession();
-  const webUntil = (await web.activeGrant(session?.id))?.until;
   if (session?.native && state.active) {
     state.share = true;
     state.connection = nativeState(session.id);
   }
-  return { ...state, paired: Boolean(key), webUntil };
+  return { ...state, paired: Boolean(key) };
 }
 
 async function stop(tabId) {
   const { session } = await chrome.storage.session.get('session');
   if (tabId != null && tabId !== session?.tabId) return;
   disconnect();
-  if (session) await web.invalidate(session.tabId, session.id);
   try {
     if (await hasRecorder()) {
       // Destroy the recording context even if the message channel was lost.
@@ -115,6 +111,11 @@ function trackPlayer(id) {
       player = next;
     }
     const known = !!player && Number.isFinite(player.currentTime) && player.playbackRate > 0;
+    if (known && player.ended) {
+      chrome.runtime.sendMessage({ target:'worker', type:'player-ended', id }).catch(detach);
+      detach();
+      return;
+    }
     if (!known && !lastKnown) return;
     lastKnown = known;
     const clock = {
@@ -149,14 +150,9 @@ function enqueue(task) {
 }
 chrome.storage.onChanged?.addListener((changes, area) => {
   const change = changes.globalListening;
-  if (area !== 'local' || !change || (change.oldValue === true) === (change.newValue === true)) return;
-  // Cancel before queued work can finish a delivery under the previous setting.
-  const revoked = web.settingsChanged();
+  if (area !== 'local' || !change || (change.oldValue !== false) === (change.newValue !== false)) return;
   enqueue(async () => {
-    await revoked;
-    // URL filtering requires extra permissions. Only this extension's own
-    // top-frame content scripts can receive this boolean, including hidden tabs.
-    const message = { target: 'chat', type: 'settings', globalListening: change.newValue === true };
+    const message = { target: 'bili', type: 'settings', globalListening: change.newValue !== false };
     for (const { id } of await chrome.tabs.query({})) {
       if (Number.isInteger(id) && id >= 0)
         chrome.tabs.sendMessage(id, message, { frameId: 0 }).catch(() => {});
@@ -167,23 +163,26 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.target === 'bili' && message.type === 'settings' && sender?.id === chrome.runtime.id &&
       sender.frameId === 0 && sender.url?.startsWith('https://www.bilibili.com/video/')) {
     chrome.storage.local.get('globalListening').then(
-      result => respond({ globalListening: result.globalListening === true }),
+      result => respond({ globalListening: result.globalListening !== false }),
       () => respond({ globalListening: false }));
     return true;
   }
-  if (message.target === 'web' || message.target === 'listen') {
-    const issued = web.generation;
-    enqueue(() => message.target === 'web'
-      ? web.open(message, sender || {}, issued)
-      : web.dialog(message, sender)).then(respond, err => respond({ error: err.message }));
+  if (message.target === 'worker' && message.type === 'player-ended' && sender?.tab && sender.frameId === 0) {
+    enqueue(async () => {
+      const session = await getSession();
+      if (session && session.id === message.id && session.tabId === sender.tab.id) await stop(session.tabId);
+    }).then(() => respond({ok:true}), () => respond({ok:false}));
     return true;
   }
   if (message.target !== 'worker' || (sender.tab && sender.url !== chrome.runtime.getURL('popup.html'))) return;
   enqueue(async () => {
     if (message.type === 'start') await start(message);
     if (message.type === 'stop') await stop();
-    if (message.type === 'preview') await web.open({});
-    if (message.type === 'revokeWeb') await web.revoke();
+    if (message.type === 'preview') {
+      const session = await getSession();
+      if (!session) throw new Error('未开始桌面缓存。');
+      return snapshot(session.id);
+    }
     if (message.type === 'forget') await chrome.storage.local.remove('key');
     if (message.type === 'ended') {
       const { session } = await chrome.storage.session.get('session');
@@ -194,10 +193,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 
-chrome.windows?.onRemoved.addListener(id => web.windowClosed(id));
 async function navigation(tabId, loading) {
   const session = await getSession();
-  await web.invalidate(tabId, session?.tabId === tabId ? session.id : undefined);
   if (loading || tabId === session?.tabId) await stop(tabId);
 }
 chrome.tabs.onRemoved.addListener(tabId => enqueue(() => navigation(tabId, true)));

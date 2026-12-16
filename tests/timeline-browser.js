@@ -74,7 +74,7 @@ try {
       return r.abort();
     });
   }
-  if (live) await toggle(true);
+  // Fresh install: never touch the switch or open the popup.
   await page.goto(target, { waitUntil: 'domcontentloaded', timeout: 45000 });
   if (live) {
     console.log('Loaded test video', await page.title());
@@ -95,13 +95,9 @@ try {
       .catch(() => {});
   }
   const panel = page.locator('[data-drachenohr-track]');
-  if (!live) {
-    await page.waitForFunction(() => document.querySelector('video').duration > 0);
-    assert.equal(await panel.count(), 0);
-    await toggle(true);
-  }
+  const current = panel.locator('li[aria-current="time"] audio');
   try {
-    await panel.locator('button.track-primary:enabled').waitFor();
+    await current.waitFor({ state: 'attached' });
   } catch {
     if (live)
       console.log(
@@ -149,48 +145,84 @@ try {
       y = center(b);
     return dot(x, y) / Math.sqrt(dot(x, x) * dot(y, y));
   }
-  const field = panel.locator('textarea');
-  const take = panel.locator('.track-primary');
-  let previous;
-  for (const pos of [0, length / 2, length - 0.25]) {
+  assert.equal(await panel.locator('button,select,textarea,input').count(), 0);
+  assert.equal(await panel.locator('details').count(), 0);
+  assert.equal(await panel.evaluate((el) => getComputedStyle(el).position), 'static');
+  await current.waitFor({ state: 'visible' });
+  const rows = panel.locator('li audio');
+  const read = async (node) => {
+    const raw = await node.getAttribute('src');
+    assert.ok(raw.startsWith('data:audio/wav;base64,'));
+    return Buffer.from(raw.split(',')[1], 'base64');
+  };
+  const n = await rows.count();
+  assert.equal(n, live ? 7 : 3);
+  const first = await read(rows.first());
+  const timeline = await panel.locator('li span').allTextContents();
+  console.log('Ready without clicks', timeline);
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    const wav = await read(rows.nth(i));
+    assert.equal(wav.readUInt32LE(24), 16000);
+    assert.equal(wav.readUInt32LE(40), wav.length - 44);
+    assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+    assert.ok(wav.subarray(44).some((x) => x !== 0));
+    total += (wav.length - 44) / 32;
+  }
+  assert.ok(Math.abs(total / 1000 - length) < 1);
+  // Bilibili rounds 65.48 to 66. A seek past the last sample can fire
+  // ended and correctly release the entire track.
+  for (const pos of [0, length / 2, length - 4]) {
     await player.evaluate((el, time) => {
       el.currentTime = time;
     }, pos);
     await page.waitForFunction(() => !document.querySelector('video').seeking);
-    if (previous) assert.equal(await field.inputValue(), previous);
-    await take.click();
-    previous = await field.inputValue();
-    const wav = Buffer.from(previous, 'base64');
-    assert.equal(wav.length, 288044);
-    assert.equal(wav.readUInt32LE(24), 16000);
-    assert.equal(wav.readUInt32LE(40), 288000);
-    assert.ok(wav.subarray(44).some((x) => x !== 0));
+    const expected = Math.min(n - 1, Math.floor(pos / 9));
+    await panel
+      .locator('li:nth-child(' + (expected + 1) + ')[aria-current="time"]')
+      .waitFor({ state: 'attached' });
+    const centered = await current.evaluate((audio) => {
+      const row = audio.closest('li').getBoundingClientRect();
+      const rail = audio.closest('ol').getBoundingClientRect();
+      return row.top >= rail.top - 1 && row.top < rail.bottom;
+    });
+    assert.ok(centered, 'the current clip must be readable without expanding or scrolling a panel');
+    const wav = await read(current);
+    assert.deepEqual(wav, await read(rows.nth(expected)));
     if (reference) {
-      const stamp = (await panel.locator('.track-time').last().innerText()).match(/(\d+):(\d+\.\d+)/);
-      const startMs = Math.round((Number(stamp[1]) * 60 + Number(stamp[2])) * 1000);
-      const offset = Math.min(startMs * 32, reference.length - wav.length);
+      const offset = expected * 9 * 32000;
       const r = correlate(fingerprint(wav, 0), fingerprint(reference, offset));
       console.log('100 ms energy correlation with local reference', r);
-      assert.ok(r > 0.65, 'original track should match within a codec frame');
+      assert.ok(r > 0.65);
     }
     hashes.push(createHash('sha256').update(wav).digest('hex'));
-    console.log(await panel.locator('.track-time').last().innerText(), hashes.at(-1));
   }
   assert.equal(new Set(hashes).size, 3);
-  await panel.locator('select').selectOption('3');
-  await take.click();
-  assert.equal(Buffer.from(await field.inputValue(), 'base64').length, 96044);
-  await panel.getByText('收起并清除片段').click();
-  assert.equal(await field.inputValue(), '');
+  assert.deepEqual(first, await read(rows.first()));
+  assert.equal(context.pages().filter((p) => p.url().includes('listen.html')).length, 0);
   if (!live) {
     assert.equal(signal.length, 2);
+    const held = await rows.first().elementHandle();
+    await player.evaluate(async (el) => {
+      el.muted = true;
+      el.currentTime = el.duration - 0.1;
+      await el.play();
+    });
+    await panel.waitFor({ state: 'detached' });
+    assert.equal(await held.getAttribute('src'), null);
+    await player.evaluate((el) => (el.currentTime = 0));
+    await current.waitFor({ state: 'attached' });
+    await toggle(false);
+    await panel.waitFor({ state: 'detached' });
+    await toggle(true);
+    await current.waitFor({ state: 'attached' });
     await page.evaluate(() => history.pushState({}, '', location.pathname + '?p=2'));
-    await page.waitForFunction(() => !document.querySelector('.track-primary'));
+    await panel.locator('audio').first().waitFor({ state: 'detached' });
   }
   await toggle(false);
   await panel.waitFor({ state: 'detached' });
   console.log(
-    'Slicing, seek, freeze, cleanup verified',
+    'Static audio, navigation and cleanup verified',
     live ? 'on a live Bilibili video' : 'on a synthetic page'
   );
 } finally {

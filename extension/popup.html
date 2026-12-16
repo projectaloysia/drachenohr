@@ -1,86 +1,107 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drachenohr · 龙之耳</title>
-  <link rel="stylesheet" href="popup.css">
-  <script type="module" src="popup.js"></script>
-</head>
-<body>
-  <header>
-    <img src="icon.svg" alt="" width="34" height="34">
-    <h1>Drachenohr <span>龙之耳</span></h1>
-    <span id="state" role="status">检查中</span>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Drachenohr · 龙之耳</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="icon.svg" alt="" width="34" height="34" />
+      <h1>Drachenohr <span>龙之耳</span></h1>
+      <span id="state" role="status">桌面缓存关闭</span>
+    </header>
 
-  <main>
-    <section class="listening" aria-label="ChatGPT 网页">
-      <label class="row" for="globalListening">
-        全局唤听 <span>B 站 · 视频原声</span>
-        <input type="checkbox" role="switch" id="globalListening" disabled
-          aria-label="全局唤听" aria-describedby="global-hint">
-      </label>
-      <p id="global-hint">自动提取 B 站播放器可读取的独立音轨。片段在视频页可见，网页和获准访问的助手可读取。不改写聊天草稿。</p>
-      <p id="global-error" role="alert" hidden></p>
-    </section>
-
-    <section class="monitor" aria-label="采集状态">
-      <div class="row">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 6.5h2"/></svg>
-        <b id="title" dir="auto">当前标签页</b>
-      </div>
-      <progress id="progress" max="30000" value="0" aria-label="已缓存的音频长度"></progress>
-      <div class="row readings">
-        <span>缓存 <strong id="duration">0.0</strong> / <span id="limit">30</span> 秒</span>
-        <span id="clock">播放器时间未知</span>
-      </div>
-    </section>
-
-    <form id="settings">
-      <label class="row length">缓存时长<select id="seconds"></select></label>
-      <p id="web-hint">可在视频页缓存，也可从 ChatGPT 网页按需或定时录音。</p>
-      <label class="row permission">
-        <input type="checkbox" id="share" aria-describedby="privacy" aria-controls="pairing">
-        允许 MCP 客户端读取本次音频
-      </label>
-      <p id="privacy">桌面客户端可多次读取，并可能转发给远程模型。</p>
-
-      <div id="pairing" hidden>
-        <label class="row permission" id="mode">
-          <input type="checkbox" id="manual">手动配对
+    <main>
+      <section class="listening" aria-label="视频原声">
+        <label class="row" for="globalListening">
+          自动原声 <span>B 站</span>
+          <input
+            type="checkbox"
+            role="switch"
+            id="globalListening"
+            disabled
+            aria-label="自动原声"
+            aria-describedby="global-hint"
+          />
         </label>
-        <p id="auto">默认自动连接 Windows Companion。请先安装桌面组件。</p>
-        <div id="saved" class="row" hidden>
-          <span>已保存配对码</span>
-          <button type="button" id="change">更换</button>
-          <button type="button" id="forget">清除</button>
-        </div>
-        <div id="entry">
-          <label for="key">在项目目录运行 <code>npm run pair</code>，粘贴配对码</label>
-          <input id="key" type="password" spellcheck="false" autocomplete="off"
-            placeholder="32 位配对码 · 保存在本机" pattern="[0-9a-f]{32}" title="请输入 32 位小写十六进制配对码">
-        </div>
-      </div>
-      <button class="action" id="start" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11v2m5-7v12m5-16v20m5-15v10m5-6v2"/></svg>
-        开始采集当前标签页
-      </button>
-    </form>
+        <p id="global-hint">
+          打开支持的视频即准备原声，随进度定位。视频页和获准访问它的助手可读取。播放结束自动释放。
+        </p>
+        <p id="global-error" role="alert" hidden></p>
+      </section>
 
-    <div id="session" hidden>
-      <b id="connection" role="status"></b>
-      <p id="scope"></p>
-      <button type="button" id="revoke" hidden>撤销网页持续授权</button>
-      <button class="action quiet" type="button" id="preview" disabled>试听或下载缓存</button>
-      <button class="action" id="stop">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor"/></svg>
-        停止采集并清空缓存
-      </button>
-    </div>
+      <details id="desktop">
+        <summary>可选 · 桌面缓存与 MCP</summary>
+        <section class="monitor" aria-label="采集状态">
+          <div class="row">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="3" />
+              <path d="M2 9h20M6 6.5h2" />
+            </svg>
+            <b id="title" dir="auto">当前标签页</b>
+          </div>
+          <progress id="progress" max="30000" value="0" aria-label="已缓存的音频长度"></progress>
+          <div class="row readings">
+            <span>缓存 <strong id="duration">0.0</strong> / <span id="limit">30</span> 秒</span>
+            <span id="clock">播放器时间未知</span>
+          </div>
+        </section>
 
-    <p role="alert" id="error" hidden></p>
-    <footer>仅采集标签页声音 · 不使用麦克风</footer>
-  </main>
-</body>
+        <form id="settings">
+          <p>只在需要桌面客户端或单独缓存标签页时启用。</p>
+          <label class="row permission">
+            <input type="checkbox" id="share" aria-describedby="privacy" aria-controls="pairing" />
+            允许 MCP 客户端读取本次音频
+          </label>
+          <p id="privacy">桌面客户端可多次读取，并可能转发给远程模型。</p>
+
+          <div id="pairing" hidden>
+            <label class="row permission" id="mode"> <input type="checkbox" id="manual" />手动配对 </label>
+            <p id="auto">默认自动连接 Windows Companion。请先安装桌面组件。</p>
+            <div id="saved" class="row" hidden>
+              <span>已保存配对码</span>
+              <button type="button" id="change">更换</button>
+              <button type="button" id="forget">清除</button>
+            </div>
+            <div id="entry">
+              <label for="key">在项目目录运行 <code>npm run pair</code>，粘贴配对码</label>
+              <input
+                id="key"
+                type="password"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="32 位配对码 · 保存在本机"
+                pattern="[0-9a-f]{32}"
+                title="请输入 32 位小写十六进制配对码"
+              />
+            </div>
+          </div>
+          <button class="action" id="start" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 11v2m5-7v12m5-16v20m5-15v10m5-6v2" />
+            </svg>
+            开始采集当前标签页
+          </button>
+        </form>
+
+        <div id="session" hidden>
+          <b id="connection" role="status"></b>
+          <p id="scope"></p>
+          <audio id="sample" controls hidden></audio>
+          <button class="action quiet" type="button" id="preview" disabled>试听缓存</button>
+          <button class="action" id="stop">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" />
+            </svg>
+            停止采集并清空缓存
+          </button>
+        </div>
+      </details>
+      <p role="alert" id="error" hidden></p>
+      <footer>不读取聊天或剪贴板 · 不使用麦克风</footer>
+    </main>
+  </body>
 </html>

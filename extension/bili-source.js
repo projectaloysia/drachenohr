@@ -63,8 +63,7 @@ async function decode(source, signal) {
 export function observePlayer() {
   let route = pageId(location.href),
     since = 0,
-    enabled = false,
-    dismissed = false;
+    enabled = false;
   let player,
     source,
     active,
@@ -74,7 +73,7 @@ export function observePlayer() {
   const attempts = new Set();
   const candidates = [];
   function observe(entries) {
-    if (!enabled || !route || dismissed) return;
+    if (!enabled || !route || cleanup) return;
     for (const entry of entries) {
       if (entry.startTime < since) continue;
       const a = audioSource(entry.name);
@@ -85,6 +84,8 @@ export function observePlayer() {
   }
   function clear() {
     generation++;
+    player?.removeEventListener('ended', clear);
+    player?.removeEventListener('emptied', resetSource);
     active?.abort();
     active = null;
     cleanup?.();
@@ -95,9 +96,9 @@ export function observePlayer() {
     source = null;
     attempts.clear();
   }
-  function hide() {
-    dismissed = true;
+  function resetSource() {
     clear();
+    since = performance.now();
     candidates.length = 0;
   }
   function changePage() {
@@ -107,18 +108,6 @@ export function observePlayer() {
     since = performance.now();
     candidates.length = 0;
     route = next;
-    dismissed = false;
-  }
-  function notice(text) {
-    const label = document.createElement('span');
-    label.textContent = text;
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.textContent = '关闭音轨';
-    close.onclick = (e) => {
-      if (e.isTrusted) hide();
-    };
-    panel.replaceChildren(label, document.createTextNode('　'), close);
   }
   function check() {
     if (!chrome.runtime.id) {
@@ -126,7 +115,7 @@ export function observePlayer() {
       return;
     }
     changePage();
-    if (!enabled || dismissed || !route) return;
+    if (!enabled || !route) return;
     const videos = [...document.querySelectorAll('video')].filter(
       (v) => v.clientWidth > 0 && v.clientHeight > 0
     );
@@ -137,28 +126,25 @@ export function observePlayer() {
       clear();
       candidates.length = 0;
       since = performance.now();
-    } else if (player && !panel?.isConnected) clear();
-    if (!current || !Number.isFinite(current.duration) || current.duration <= 0 || current.mediaKeys) {
+    } else if (cleanup && !panel?.isConnected) clear();
+    if (
+      !current ||
+      current.ended ||
+      !Number.isFinite(current.duration) ||
+      current.duration <= 0 ||
+      current.duration > maxDuration ||
+      current.mediaKeys
+    ) {
       if (player) clear();
       return;
     }
     if (!player) {
       player = current;
       source = player.currentSrc;
-      panel = document.createElement('aside');
-      panel.setAttribute('data-drachenohr-track', '');
-      panel.setAttribute('aria-label', '视频独立音轨');
-      panel.style.cssText =
-        'position:fixed;right:16px;bottom:16px;width:min(354px,94vw);max-height:85vh;overflow:auto;z-index:2147483000;box-shadow:0 8px 28px #020b1130';
-      document.body.append(panel);
-      notice('正在检测独立音轨…');
-      if (player.duration > maxDuration) notice('超过 20 分钟，请使用手动采集');
+      player.addEventListener('ended', clear);
+      player.addEventListener('emptied', resetSource);
     }
-    if (active || cleanup || player.duration > maxDuration) return;
-    if (candidates.length === 0 && player.readyState >= 2 && !attempts.has('empty')) {
-      notice('尚无可用音轨，可尝试播放或手动采集');
-      attempts.add('empty');
-    }
+    if (active || cleanup) return;
     const next = candidates.find((a) => !attempts.has(a.url));
     if (!next || attempts.size >= 5) return;
     attempts.add(next.url);
@@ -166,7 +152,6 @@ export function observePlayer() {
     const request = new AbortController();
     active = request;
     const timer = setTimeout(() => request.abort(), 20000);
-    notice('正在提取视频原声…');
     decode(next, request.signal)
       .then((samples) => {
         if (
@@ -179,10 +164,21 @@ export function observePlayer() {
         )
           return;
         if (Math.abs(samples.length / sampleRate - player.duration) >= 1) throw new Error('时长不符');
-        cleanup = attachTimeline(panel, player, samples, hide);
+        if (player.ended) return;
+        // In normal document flow, never on top of the picture or controls.
+        const host =
+          player.closest('#playerWrap') ||
+          player.closest('#bilibili-player') ||
+          player.closest('.bpx-player-container');
+        panel = document.createElement('aside');
+        panel.setAttribute('data-drachenohr-track', '');
+        panel.setAttribute('aria-label', '视频独立音轨');
+        if (host?.parentElement) host.after(panel);
+        else document.body.append(panel);
+        cleanup = attachTimeline(panel, player, samples);
       })
       .catch(() => {
-        if (owner === generation) notice('无法读取独立音轨，请使用手动采集');
+        // Unsupported media is silent. Never fall back to recording the tab.
       })
       .finally(() => {
         clearTimeout(timer);
@@ -195,10 +191,10 @@ export function observePlayer() {
     if (value === enabled) return;
     clear();
     enabled = value;
-    dismissed = false;
     candidates.length = 0;
     observer.disconnect();
     if (enabled) {
+      // Read only the media requested by this page.
       observer.observe({ type: 'resource', buffered: true });
       observe(performance.getEntriesByType('resource'));
       check();
@@ -214,7 +210,7 @@ export function observePlayer() {
   }
   let changed = false;
   function receive(m, sender) {
-    if (sender.id === chrome.runtime.id && !sender.tab && m?.target === 'chat' && m.type === 'settings') {
+    if (sender.id === chrome.runtime.id && !sender.tab && m?.target === 'bili' && m.type === 'settings') {
       changed = true;
       setMode(m.globalListening === true);
     }

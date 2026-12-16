@@ -14,6 +14,7 @@ internal static class ChromeHost
     const string Marker030 = "29A62BA0853AF94DB7C3FC000329D25BF20C08D2D79B94C2DAEBD93274D6B520";
     const string Marker040 = "F513F805970CF54502222BDA5474CED3BD4CB26E849EDE03F05E2255429B481B";
     const string Marker041 = "AD6303FE2E3CE1B5A8E5101DBD6E440800C648B8D0A06320E880DE7628E86511";
+    const string Marker050 = "0DD5F7D585BC09C96A4B5923CC039121FFE4D838431F3911C3CDD405444EB9B7";
     const string LegacyManifest = "9BCAEC8F5B8B4CD8BB990B8A5FA280159605EB17E0D84A88DF3BBBD9E40BCA6C";
 
     static bool CanUpgrade(string existing, string dir)
@@ -23,7 +24,8 @@ internal static class ChromeHost
                MatchesRelease(existing,parent,"0.2.1",Marker021) ||
                MatchesRelease(existing,parent,"0.3.0",Marker030) ||
                MatchesRelease(existing,parent,"0.4.0",Marker040) ||
-               MatchesRelease(existing,parent,"0.4.1",Marker041);
+               MatchesRelease(existing,parent,"0.4.1",Marker041) ||
+               MatchesRelease(existing,parent,"0.5.0",Marker050);
     }
 
     static bool MatchesRelease(string existing, string parent, string version, string digest)

@@ -3,21 +3,21 @@ import { encodeAudio } from './duration.js';
 
 export const sampleRate = 16_000;
 export const maxDuration = 1200;
-export function bounds(time, duration, size = 9) {
-  if (
-    !Number.isFinite(time) ||
-    !Number.isFinite(duration) ||
-    duration < 0.001 ||
-    !Number.isInteger(size) ||
-    size < 1 ||
-    size > 30
-  )
-    throw new RangeError('播放时间或片段长度无效');
-  const length = Math.floor(duration * 1000);
-  const width = Math.min(length, size * 1000);
-  const start = Math.max(0, Math.min(Math.round(time * 1000) - width / 2, length - width));
-  return { start, end: start + width };
+const blockMs = 9000;
+
+// A single, stable partition of the original track. Avoid a tiny final clip.
+export function partition(lengthMs) {
+  if (!Number.isInteger(lengthMs) || lengthMs < 1 || lengthMs > (maxDuration + 1) * 1000)
+    throw new RangeError('音轨长度无效');
+  const sections = [];
+  for (let start = 0; start < lengthMs; start += blockMs) {
+    const end = lengthMs - start < blockMs + 3000 ? lengthMs : start + blockMs;
+    sections.push({ start, end });
+    if (end === lengthMs) break;
+  }
+  return sections;
 }
+
 export function snapshot(samples, { start, end }) {
   if (
     !(samples instanceof Float32Array) ||
@@ -34,108 +34,113 @@ export function snapshot(samples, { start, end }) {
 
 export const displayTime = (ms) =>
   String(Math.floor(ms / 60000)).padStart(2, '0') + ':' + ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
-const interval = (b) => displayTime(b.start) + ' – ' + displayTime(b.end);
+const interval = (part) => displayTime(part.start) + ' – ' + displayTime(part.end);
 
-// The page and extension use the same timeline and WAV encoder. Expose bytes
-// only on demand, with an immutable, timestamped selection for each read.
-export function attachTimeline(mount, player, samples, onClose) {
+// Build actual, read-only media sources before anyone opens the index. The
+// only thing that changes during playback is the currently highlighted row.
+export function attachTimeline(mount, player, samples) {
   const life = new AbortController();
   const listen = (node, type, fn) => node.addEventListener(type, fn, { signal: life.signal });
-  const el = (type, text, parent = mount) => {
-    const n = document.createElement(type);
-    if (text) n.textContent = text;
-    if (type === 'button') n.type = 'button';
-    parent.append(n);
-    return n;
-  };
-  mount.replaceChildren();
-  const head = el('div');
-  head.className = 'track-row';
-  el('strong', '视频原声', head);
-  const state = el('span', '跟随播放', head);
-  if (onClose)
-    listen(el('button', '关闭音轨', head), 'click', (e) => {
-      if (e.isTrusted) onClose();
-    });
-  const current = el('div');
-  current.className = 'track-time';
-  const items = el('div');
-  items.className = 'track-row';
-  const size = el('select', null, items);
-  size.setAttribute('aria-label', '原声片段时长');
-  for (const s of [3, 5, 9, 15, 30]) size.add(new Option(s + ' 秒', s, s === 9, s === 9));
-  const open = el('button', '提取当前原声 · WAV 数据', items);
-  open.className = 'track-primary';
-  const panel = el('div');
-  panel.hidden = true;
-  const title = el('div', '', panel);
-  title.className = 'track-time';
-  const bytes = el('textarea', null, panel);
-  bytes.readOnly = true;
-  bytes.spellcheck = false;
-  bytes.setAttribute('aria-label', '独立音轨 WAV · Base64');
-  bytes.rows = 2;
-  const foot = el('div', null, panel);
-  foot.className = 'track-row';
-  const download = el('a', '下载此段 WAV', foot);
-  const clear = el('button', '收起并清除片段', foot);
-  el('small', '独立音轨 · WAV / Base64 · 16 kHz 单声道。片段按播放位置居中，提取后固定，拖动可再取。');
-  let url;
-  const duration = samples.length / sampleRate;
-  const selection = () => bounds(player.currentTime, duration, Number(size.value));
+  const length = Math.floor(samples.length / 16);
+  const parts = partition(length);
+  const index = document.createElement('div');
+  const summary = document.createElement('div');
+  summary.className = 'track-summary';
+  const list = document.createElement('ol');
+  list.setAttribute('aria-label', '按原视频顺序排列的 WAV 原声');
+  index.append(summary, list);
+  mount.replaceChildren(index);
+  const tracks = [];
+  let current = -1;
+  let ready = false;
+  let pending;
+  let preview;
+  function stopPreview() {
+    preview?.pause();
+    preview = null;
+  }
   function update() {
-    const good =
-      Number.isFinite(player.duration) &&
-      Math.abs(duration - player.duration) < 1 &&
+    if (!ready) return;
+    const valid =
+      !player.seeking &&
+      !player.ended &&
       Number.isFinite(player.currentTime) &&
-      !player.seeking;
-    open.disabled = !good;
-    current.textContent = good ? interval(selection()) : '等待播放器同步…';
+      Math.abs(player.duration * 1000 - length) < 1000;
+    const next = valid
+      ? Math.min(parts.length - 1, Math.max(0, Math.floor((player.currentTime * 1000) / blockMs)))
+      : -1;
+    if (next === current) return;
+    list.children[current]?.removeAttribute('aria-current');
+    current = next;
+    const row = list.children[current];
+    if (row) {
+      row.setAttribute('aria-current', 'time');
+      list.scrollTop = row.offsetTop;
+    }
+    summary.textContent =
+      '视频原声 · WAV　' +
+      (current < 0 ? '定位中' : '第 ' + (current + 1) + ' 段 / 共 ' + parts.length + ' 段');
   }
-  function reset() {
-    if (url) URL.revokeObjectURL(url);
-    url = null;
-    bytes.value = '';
-    download.removeAttribute('href');
-    panel.hidden = true;
-    state.textContent = '跟随播放';
-    open.textContent = '提取当前原声 · WAV 数据';
-  }
-  listen(open, 'click', (e) => {
-    if (!e.isTrusted || !samples) return;
-    update();
-    if (open.disabled) return;
-    reset();
-    const range = selection();
-    const wav = snapshot(samples, range);
-    url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
-    download.href = url;
-    download.download = 'Drachenohr-' + range.start + '-' + range.end + '.wav';
-    title.textContent = '已固定 ' + interval(range) + ' · ' + wav.length + ' 字节';
-    bytes.value = encodeAudio(wav);
-    state.textContent = '已提取';
-    open.textContent = '重新提取当前原声 · WAV 数据';
-    panel.hidden = false;
-  });
-  listen(clear, 'click', reset);
-  for (const name of [
-    'timeupdate',
-    'pause',
-    'playing',
-    'durationchange',
-    'loadedmetadata',
-    'seeked',
-    'seeking',
-    'ratechange',
-    'ended'
-  ])
-    listen(player, name, update);
-  listen(size, 'change', update);
-  update();
-  return () => {
+  function close() {
+    if (life.signal.aborted) return;
     life.abort();
-    reset();
+    clearTimeout(pending);
+    stopPreview();
+    for (const audio of tracks) {
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    tracks.length = 0;
     samples = null;
-    mount.replaceChildren();
-  };
+    index.remove();
+  }
+  function fill() {
+    if (life.signal.aborted) return;
+    const deadline = performance.now() + 12;
+    do {
+      const part = parts[tracks.length];
+      const item = document.createElement('li');
+      const time = document.createElement('span');
+      time.textContent = interval(part);
+      const audio = document.createElement('audio');
+      audio.controls = true;
+      audio.preload = 'none';
+      audio.setAttribute('aria-label', '原声 WAV · ' + time.textContent);
+      audio.src = 'data:audio/wav;base64,' + encodeAudio(snapshot(samples, part));
+      listen(audio, 'play', () => {
+        if (audio !== preview) stopPreview();
+        preview = audio;
+        if (!player.paused) player.pause();
+      });
+      tracks.push(audio);
+      item.append(time, audio);
+      list.append(item);
+    } while (tracks.length < parts.length && performance.now() < deadline);
+    if (tracks.length < parts.length) {
+      pending = setTimeout(fill, 0);
+      return;
+    }
+    samples = null;
+    ready = true;
+    current = -2;
+    update();
+  }
+  summary.textContent = '正在准备视频原声…';
+  for (const event of [
+    'timeupdate',
+    'playing',
+    'pause',
+    'seeking',
+    'seeked',
+    'durationchange',
+    'loadedmetadata'
+  ])
+    listen(player, event, update);
+  listen(player, 'playing', stopPreview);
+  listen(player, 'seeking', stopPreview);
+  listen(player, 'ended', close);
+  listen(player, 'emptied', close);
+  listen(window, 'pagehide', close);
+  fill();
+  return close;
 }

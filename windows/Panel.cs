@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.5.1.0")]
 internal sealed class DrachenohrPanel : Form
 {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -104,25 +104,25 @@ internal sealed class DrachenohrPanel : Form
                 picture.Disposed += delegate { picture.Image.Dispose(); };
             }
         } catch (Exception) { /* The panel is still useful if an icon is missing. */ }
-        Caption("龙之耳   Companion   0.5.0", 98, 15, 466, 35, 22, Paper, true);
+        Caption("龙之耳   Companion   0.5.1", 98, 15, 466, 35, 22, Paper, true);
         string status;
         try { status = File.ReadAllText(Path.Combine(Root, "codex-status.txt"), Encoding.UTF8).Trim(); }
         catch (Exception) { status = "请确认本机 Codex 已添加 drachenohr 服务。"; }
         Caption(status, 98, 49, 466, 39, 13, Muted);
         Step("01", "加载 Chrome 扩展", 98,
-             "已加载 0.5.0 可跳过。请移除旧版扩展，打开「开发者模式」。\n点击「加载已解压的扩展程序」，粘贴扩展路径并确认。");
+             "已加载 0.5.1 可跳过。请移除旧版扩展，打开「开发者模式」。\n点击「加载已解压的扩展程序」，粘贴扩展路径并确认。");
         ActionButton("打开扩展管理页", 68, 199, 164, OpenExtensions);
         ActionButton("复制扩展路径", 244, 199, 148, CopyPath);
         Step("02", "ChatGPT 网页版   ·   无需 Codex", 254,
-             "开启「全局唤听」，刷新 B 站视频和 ChatGPT 页面。\n用 @Chrome 观看视频。支持的页面会出现「视频原声」。");
+             "刷新 B 站视频和 ChatGPT，正常用 @Chrome 看视频。\n支持的页面会自动准备视频原声，换片时自动清理。");
         demoButton = ActionButton("打开本地演示", 68, 355, 164, OpenDemo, true);
         ActionButton("打开 ChatGPT", 244, 355, 148, delegate {
             if (!Chrome("https://chatgpt.com/")) Say("请在 Chrome 中打开 https://chatgpt.com/ 。", true);
         });
-        Caption("按需录音不限时\n定时演示请选 5 秒", 404, 351, 164, 46, 13, Muted);
+        Caption("视频原声自动就绪", 404, 351, 164, 46, 13, Muted);
         Step("03", "本机 MCP   ·   可选", 410,
              "新开一个客户端会话。在视频标签页点击扩展，允许 MCP 读取并\n开始采集。首次使用请允许本地通信，自动连接无需配对码。");
-        Caption("播放满所选时长后，请助手「调用 hear_latest，描述听到的声音」。\n仅在选择了「手动配对」时才需要复制配对码。", 68, 505, 498, 46, 14, Muted);
+        Caption("播放满 30 秒后，请助手「调用 hear_latest，描述听到的声音」。\n仅在选择了「手动配对」时才需要复制配对码。", 68, 505, 498, 46, 14, Muted);
         ActionButton("打开使用说明", 68, 565, 164, delegate {
             try { Process.Start(new ProcessStartInfo(Path.Combine(Root, "Windows 使用说明.txt")) { UseShellExecute = true }); }
             catch { Say("请在安装目录中打开 Windows 使用说明.txt。", true); }
@@ -130,7 +130,7 @@ internal sealed class DrachenohrPanel : Form
         ActionButton("复制配对码", 244, 565, 148, CopyKey);
         ActionButton("自动连接设置", 404, 565, 148, ConfigureHost);
         Put(new Panel { BackColor = Line }, 30, 623, 538, 1);
-        notice = Caption("本对话可多次提取，加入草稿时网站可能立即上传。可选「每次提取前再问我」。\nMCP 共享期间，客户端可多次读取标签页声音并转交远程模型。", 30, 633, 538, 46, 13, Amber);
+        notice = Caption("页面内的原声可由网页及获准访问的助手读取。\nMCP 共享期间，客户端可多次读取标签页声音并转交远程模型。", 30, 633, 538, 46, 13, Amber);
         erase.Tick += delegate { ClearKey(); };
     }
     void ConfigureHost(object sender, EventArgs args)
@@ -253,7 +253,7 @@ internal sealed class DrachenohrPanel : Form
                     return;
                 }
             }
-            if (Chrome(Demo)) Say("请保持助手开启。演示共 24 秒、两个场景，建议在扩展中选 5 秒。");
+            if (Chrome(Demo)) Say("请保持助手开启。演示共 24 秒、两个场景。");
             else Copy(Demo, "未找到 Chrome，已复制演示地址。请在 Chrome 中打开并保持助手开启。");
         } catch (Exception) {
             StopDemo();

@@ -91,6 +91,9 @@ async function exercise(page, client, key) {
     window.chrome.tabs = { query: async () => [{ id: 1, title: 'Drachenohr' }] };
   });
   await popup.goto(demo + 'popup.html');
+  assert.equal(await popup.isVisible('#start'), false);
+  assert.equal(await popup.locator('select').count(), 0);
+  await popup.locator('#desktop summary').click();
   assert.equal(await popup.isChecked('#share'), false);
   await popup.click('#start');
   await popup.waitForSelector('#stop');
@@ -104,7 +107,11 @@ async function exercise(page, client, key) {
   assert.equal((await state()).active, false);
 
   assert.match((await send('start', { tabId: 1, seconds: 301 })).error, /时长/);
-  await popup.selectOption('#seconds', '5');
+  // Use a short backend buffer for the 24-second demo without a duration control in the UI.
+  await popup.evaluate(() => {
+    const send = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = m => send(m.type === 'start' ? {...m, seconds:5} : m);
+  });
   await popup.check('#share');
   await popup.fill('#key', key);
   await popup.click('#start');
@@ -150,7 +157,7 @@ async function exercise(page, client, key) {
 }
 
 const home = await mkdtemp(join(tmpdir(), 'drachenohr-'));
-const server = createDemo(['audio', 'offscreen', 'protocol', 'buffer', 'worker', 'requests', 'companion', 'duration']
+const server = createDemo(['audio', 'offscreen', 'protocol', 'buffer', 'worker', 'companion', 'duration']
   .map(name => ['/' + name + '.js', 'extension/' + name + '.js']));
 let browser, client;
 try {
