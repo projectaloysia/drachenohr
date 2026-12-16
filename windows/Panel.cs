@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.4.1.0")]
 internal sealed class DrachenohrPanel : Form
 {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -104,13 +104,13 @@ internal sealed class DrachenohrPanel : Form
                 picture.Disposed += delegate { picture.Image.Dispose(); };
             }
         } catch (Exception) { /* The panel is still useful if an icon is missing. */ }
-        Caption("龙之耳   Companion   0.4.0", 98, 15, 466, 35, 22, Paper, true);
+        Caption("龙之耳   Companion   0.4.1", 98, 15, 466, 35, 22, Paper, true);
         string status;
         try { status = File.ReadAllText(Path.Combine(Root, "codex-status.txt"), Encoding.UTF8).Trim(); }
         catch (Exception) { status = "请确认本机 Codex 已添加 drachenohr 服务。"; }
         Caption(status, 98, 49, 466, 39, 13, Muted);
         Step("01", "加载 Chrome 扩展", 98,
-             "已加载 0.4.0 可跳过。请移除旧版扩展，打开「开发者模式」。\n点击「加载已解压的扩展程序」，粘贴扩展路径并确认。");
+             "已加载 0.4.1 可跳过。请移除旧版扩展，打开「开发者模式」。\n点击「加载已解压的扩展程序」，粘贴扩展路径并确认。");
         ActionButton("打开扩展管理页", 68, 199, 164, OpenExtensions);
         ActionButton("复制扩展路径", 244, 199, 148, CopyPath);
         Step("02", "ChatGPT 网页版   ·   无需 Codex", 254,

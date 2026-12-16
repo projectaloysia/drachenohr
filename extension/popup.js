@@ -60,6 +60,24 @@ manual.checked = !supportsNative;
 $('mode').hidden = !supportsNative;
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
+// Expose the difference between saving a preference and a live page being
+// able to receive commands. Never send message text or tab titles here.
+if (tab?.url?.startsWith('https://chatgpt.com/')) {
+  const hint = $('web-hint');
+  async function checkChat() {
+    const result = await chrome.tabs.sendMessage(tab.id, { target: 'chat', type: 'availability' },
+      { frameId: 0 }).catch(() => null);
+    const status = !result ? '扩展尚未连接，请刷新对话页。'
+      : !result.composer ? '未识别输入框，请打开可发消息的对话。'
+      : result.armed ? '当前对话已连接，唤听已开启。'
+      : $('globalListening').checked ? '本对话已暂停，请点网页声波按钮开启。'
+      : '当前对话已连接，请开启全局唤听。';
+    hint.textContent = 'v' + chrome.runtime.getManifest().version + ' · ' + status;
+  }
+  void checkChat();
+  setInterval(checkChat, 1500);
+}
+
 let status;
 let changingKey = false;
 let busy = false;

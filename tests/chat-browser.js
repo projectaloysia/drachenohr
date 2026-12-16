@@ -15,7 +15,7 @@ const chrome = process.env.CHROMIUM || [
   '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 ].find(existsSync);
 
-function mock() {
+function mock(layout) {
   window.calls = [];
   window.attachments = [];
   window.sent = 0;
@@ -42,6 +42,7 @@ function mock() {
       value => { response = value; });
     return response;
   };
+  if (layout === 'transcript') return;
   let n = 0;
   window.write = (role, text, tag = 'p') => {
     const row = document.createElement('div');
@@ -69,6 +70,67 @@ function mock() {
     const [file] = e.target.files;
     attachments.push({ name: file.name, size: file.size, type: file.type });
   };
+}
+
+// The newer composer and transcript have neither the legacy editor id nor
+// data-message-author-role. The turn's keys survive a redraw of history.
+function mountTranscript() {
+  window.globalOn = true;
+  document.body.innerHTML = '<main></main>' +
+    '<form data-composer-placement="thread" data-thread-find-composer="true"><fieldset>' +
+    '<div data-composer-input><div data-composer-markdown contenteditable="true" role="textbox" ' +
+    'aria-multiline="true" class="ProseMirror"><p><br></p></div></div>' +
+    '<button type="submit" aria-label="发送">发送</button>' +
+    '<input type="file" accept="audio/wav" hidden multiple></fieldset></form>';
+  const main = document.querySelector('main');
+  const form = document.querySelector('form');
+  const input = form.querySelector('[data-composer-markdown]');
+  const picker = form.querySelector('input[type=file]');
+  let serial = 0;
+  function prompt(text) {
+    const turn = document.createElement('div');
+    turn.dataset.turnKey = 'turn-' + ++serial;
+    turn.innerHTML = '<div data-talvt-turn-state="complete"><div data-turn-transcript="live">' +
+      '<div data-transcript-key="user-' + serial + '"><div><h4 data-conversation-role="user">你说：</h4>' +
+      '<div data-accepted-prompt-id="prompt-' + serial + '"><div data-user-message-bubble="true"></div>' +
+      '</div></div></div></div></div>';
+    turn.querySelector('[data-user-message-bubble]').textContent = text;
+    main.append(turn);
+  }
+  window.answer = ({ text, state = 'complete', thought = false, tag = 'p' }) => {
+    const turn = main.lastElementChild;
+    turn.querySelector('[data-talvt-turn-state]').setAttribute('data-talvt-turn-state', state);
+    const reply = document.createElement('div');
+    reply.dataset.transcriptKey = 'response-' + ++serial;
+    reply.dataset.turnResponse = thought ? 'analysis' : 'answer';
+    reply.innerHTML = '<div data-chatgpt-assistant-response><h4 data-conversation-role="assistant"></h4>' +
+      '<div data-response-body="body-' + serial + '"><div data-markdown-text-style="assistant-message">' +
+      '</div></div></div>';
+    if (!thought) reply.firstElementChild.setAttribute('data-final-response', '');
+    const content = document.createElement(tag);
+    content.textContent = text;
+    reply.querySelector('[data-markdown-text-style]').append(content);
+    turn.querySelector('[data-turn-transcript]').append(reply);
+  };
+  prompt('历史消息');
+  answer({ text: '[[DRACHENOHR:LISTEN]]' });
+  input.onkeydown = event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    form.requestSubmit();
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const text = input.innerText;
+    input.replaceChildren();
+    picker.value = '';
+    if (++window.sent === 1) {
+      // History can re-mount after the send gesture but before the new turn.
+      main.replaceChildren(main.firstElementChild.cloneNode(true));
+      window.commitFirst = () => prompt(text);
+    } else prompt(text);
+  };
+  picker.onchange = () => attachments.push(picker.files[0].size);
 }
 
 const browser = await chromium.launch({ executablePath: chrome, args: ['--host-resolver-rules=MAP * ~NOTFOUND'] });
@@ -267,6 +329,7 @@ try {
     document.querySelector('#prompt-textarea').remove();
   });
   assert.equal(await page.locator('#drachenohr-chat').isVisible(), false);
+  assert.deepEqual(await receive({ type: 'availability' }), { composer: false, armed: false });
 
   // Global listening is an explicit extension setting, never a value read
   // from the site. Enable it while an old conversation is already open.
@@ -276,6 +339,7 @@ try {
   const settings = { type: 'settings', globalListening: true };
   assert.equal(await receive(settings, { id: 'other' }), undefined);
   assert.equal(await receive(settings, { id: 'mock-extension', tab: { id: 1 } }), undefined);
+  assert.deepEqual(await receive({ type: 'availability' }), { composer: true, armed: false });
   await input.fill('已有草稿');
   assert.equal(await input.innerText(), '已有草稿');
   await receive(settings);
@@ -440,8 +504,85 @@ try {
   assert.equal(await page.evaluate(() => sent), 0);
   assert.equal(await page.evaluate(() => copied), '');
   assert.equal(await page.evaluate(() => attachments.length), 2);
+
+  // Repeat the actual gesture-to-reply flow against a separate transcript DOM.
+  await page.goto('https://chatgpt.com/c/transcript');
+  await page.evaluate(mock, 'transcript');
+  await page.evaluate(mountTranscript);
+  await page.addScriptTag({ content: script });
+  const composer = page.locator('[data-composer-markdown]');
+  const submit = page.getByRole('button', { name: '发送', exact: true });
+  const answer = (text, options = {}) => page.evaluate(data => window.answer(data), { text, ...options });
+  async function submitPrompt(text) {
+    await composer.fill(text);
+    assert.equal(await composer.innerText(), text);
+    await composer.press('Enter');
+  }
+  async function noCommand() {
+    await settle();
+    assert.equal(await count(), 0);
+  }
+  assert.equal(await page.locator('#prompt-textarea, [data-message-author-role]').count(), 0);
+  assert.equal(await composer.isVisible(), true);
+  await page.getByRole('button', { name: '龙之耳', exact: true }).waitFor();
+  assert.deepEqual(await receive({ type: 'availability' }), { composer: true, armed: true });
+  await page.locator('#drachenohr-chat').evaluate(el => el.remove());
+  await page.getByRole('button', { name: '龙之耳', exact: true }).waitFor();
+  await composer.fill('帮我听另一页的声音');
+  const first = await composer.innerText();
+  assert.ok(first.includes('帮我听另一页的声音'));
+  for (const token of [marker, start, stop, extract]) assert.equal(first.split(token).length, 2);
+  assert.equal(await page.evaluate(() => sent), 0);
+  await submit.click();
+  await noCommand();
+  await page.evaluate(() => commitFirst());
+  assert.equal(await page.locator('[data-user-message-bubble]').last().textContent(), first);
+  await answer(start, { thought: true });
+  await noCommand();
+  await answer('无需录音。');
+  await submitPrompt(marker);
+  await answer('这是用户提供的文字。');
+  await noCommand();
+  for (const tag of ['blockquote', 'code']) {
+    await submitPrompt('引用示例');
+    await answer(start, { tag });
+    await noCommand();
+  }
+
+  await submitPrompt('请开始录音');
+  await answer(start, { state: 'streaming' });
+  await noCommand();
+  // No text or child nodes change when this stream finishes.
+  await page.locator('[data-talvt-turn-state]').last().evaluate(el => {
+    el.setAttribute('data-talvt-turn-state', 'complete');
+  });
+  await page.waitForFunction(() => calls.at(-1)?.action === 'start');
+  await receive({ type: 'notice', sessionMode: true, state: 'recording' });
+  await submitPrompt('提取最近五秒');
+  await answer('[[DRACHENOHR:EXTRACT:5]]');
+  await page.waitForFunction(() => calls.at(-1)?.action === 'extract');
+  assert.deepEqual(await receive(clip), { ok: true });
+  await submitPrompt('停止录音');
+  await answer(stop);
+  await page.waitForFunction(() => calls.at(-1)?.action === 'stop');
+  await receive({ type: 'notice', sessionMode: true, state: 'closed' });
+  // Advance past the fixed LISTEN throttle without slowing the browser suite.
+  await page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 4000;
+  });
+  await submitPrompt('再听一段定时录音');
+  await answer(marker);
+  await page.waitForFunction(() => calls.length === 4);
+  const base = { target: 'web', type: 'request', reason: 'assistant', route: '/c/transcript' };
+  assert.deepEqual(await page.evaluate(() => calls), [
+    { ...base, action: 'start' }, { ...base, action: 'extract', seconds: 5 }, { ...base, action: 'stop' }, base
+  ]);
+  assert.deepEqual(await receive(deliver), { ok: true });
+  assert.deepEqual(await page.evaluate(() => attachments), [fixture.length, fixture.length]);
+  assert.equal(await page.evaluate(() => sent), 8);
   assert.deepEqual(errors, []);
-  console.log('Chat fixture passed: opt-in, marker, deduplication, authorization, navigation and 5–300 s WAV drafts.');
+  console.log('Legacy and transcript chat fixtures passed, including session commands and 5–300 s WAV drafts.');
 } finally {
   await browser.close();
 }

@@ -5,11 +5,26 @@
   if (window.top !== window || location.origin !== 'https://chatgpt.com') return;
   const runtime = chrome.runtime;
   const marker = '[[DRACHENOHR:LISTEN]]';
-  const instruction = '（龙之耳已开启。需要听其他标签页时，优先请求开始录音 [[DRACHENOHR:START]]。' +
+  const instruction = '（龙之耳已开启。用户说「打开龙之耳」或需要听其他标签页时，请求开始录音 [[DRACHENOHR:START]]。' +
     '录音中或停止后可提取全部缓存 [[DRACHENOHR:EXTRACT]] 或最近 N 秒（1–300，如 [[DRACHENOHR:EXTRACT:2]]）。' +
-    '停止录音 [[DRACHENOHR:STOP]]。按需录音不限时，只保留最近 5 分钟，停止不提取，提取不停止。定时录音可用 ' + marker +
+    '停止录音 [[DRACHENOHR:STOP]]。录音不限时，保留最近 5 分钟，停止不提取，提取不停止。仅在明确要求定时录音或读取预缓存时使用 ' + marker +
     '。每次回复只发一条所需指令，独占一行，不加引号、标点或代码块。收到录音后再分析，无法听音请如实说明。无需操作时勿复述指令。）';
-  const editorSelector = '#prompt-textarea, [data-testid="composer-text-input"][contenteditable="true"]';
+  // Current ChatGPT uses a rich composer with no prompt-textarea id. Never
+  // match generic textboxes (search, edit-history, custom instructions, etc.).
+  const editorSelector = [
+    '#prompt-textarea',
+    '[data-testid="composer-text-input"][contenteditable="true"]',
+    'form:is([data-composer-placement],[data-thread-find-composer]) [data-composer-input] ' +
+      '[data-composer-markdown][role="textbox"][contenteditable="true"]'
+  ].join(',');
+  // Only consider the final answer in the same transcript turn as the prompt.
+  // Intermediate assistant headings are also used for reasoning and tools.
+  const rows = {
+    user: '[data-message-author-role="user"], ' +
+      '[data-turn-key] [data-accepted-prompt-id] [data-user-message-bubble="true"]',
+    assistant: '[data-message-author-role="assistant"], ' +
+      '[data-turn-key] [data-turn-response="answer"] [data-chatgpt-assistant-response][data-final-response] [data-response-body]'
+  };
   const chatPath = path => /^\/(?:c\/[^/]+|g\/[^/]+(?:\/(?:c\/[^/]+|project))?)?\/?$/.test(path);
   const visible = element => element?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
     element.getClientRects().length > 0;
@@ -186,7 +201,7 @@
   // Only check mounted user messages once per conversation on the first edit.
   // No transcript or conversation identifier is stored on disk or sent to the worker.
   function hasInstruction() {
-    for (const row of document.querySelectorAll('[data-message-author-role="user"]')) {
+    for (const row of document.querySelectorAll(rows.user)) {
       const text = row.textContent;
       if (text.includes('[[DRACHENOHR:START]]') && text.includes('[[DRACHENOHR:EXTRACT]]') &&
           text.includes('[[DRACHENOHR:STOP]]') && text.includes('龙之耳')) return true;
@@ -272,7 +287,10 @@
     waitingForSettings = false;
     const input = earlyInput;
     earlyInput = null;
-    if (typeof value !== 'boolean' || value === globalListening) return;
+    if (typeof value !== 'boolean' || value === globalListening) {
+      if (!armed) launcher.title = '龙之耳 · 本对话唤听已关闭';
+      return;
+    }
     globalListening = value;
     pending = null;
     revokeButton.hidden = value;
@@ -306,7 +324,7 @@
   function arm(on) {
     armed = on;
     if (!on) withdraw();
-    if (!on || !pending?.sessionMode) launcher.title = defaultTitle;
+    if (!pending?.sessionMode || !on) launcher.title = on ? defaultTitle : '龙之耳 · 本对话唤听已关闭';
     endTurn();
     for (const event of ['keydown', 'click', 'submit']) {
       if (on) document.addEventListener(event, beginTurn, true);
@@ -349,9 +367,17 @@
   // ChatGPT mounts its composer asynchronously and uses same-document navigation.
   const pageWatch = new MutationObserver(() => {
     if (route !== location.pathname) navigate();
+    if (!runtime.id) return pageWatch.disconnect();
+    if (!host.isConnected) document.documentElement.append(host);
     if (!currentInput?.isConnected && chatPath(route)) refresh();
   });
-  pageWatch.observe(document.documentElement, { childList: true, subtree: true });
+  pageWatch.observe(document.documentElement, {
+    childList: true, subtree: true, attributes: true,
+    attributeFilter: ['contenteditable', 'data-composer-markdown', 'data-composer-input', 'data-composer-placement', 'role']
+  });
+  document.addEventListener('focusin', e => {
+    if (runtime.id && e.target.matches?.(editorSelector)) refresh();
+  }, true);
   window.navigation?.addEventListener('currententrychange', navigate);
   window.addEventListener('popstate', navigate);
   window.addEventListener('pagehide', () => {
@@ -402,10 +428,12 @@
   // is serialized. A newly mounted history node or a user quoting the marker
   // cannot authorize delivery.
   const last = role => {
-    const nodes = document.querySelectorAll('[data-message-author-role="' + role + '"]');
+    const nodes = document.querySelectorAll(rows[role]);
     return nodes[nodes.length - 1];
   };
-  const identity = el => el?.getAttribute('data-message-id') || el;
+  const identity = el => el?.getAttribute('data-message-id') ||
+    el?.getAttribute('data-response-body') ||
+    el?.closest('[data-accepted-prompt-id]')?.getAttribute('data-accepted-prompt-id') || el;
   function beginTurn(e) {
     if (e.type === 'keydown' && (e.key !== 'Enter' || e.shiftKey || e.isComposing)) return;
     if (e.type === 'click' && e.target.closest('a[href]')) return endTurn();
@@ -421,7 +449,11 @@
           (submit.type === 'submit' && submit.form?.contains(input)))) return;
     } else if (!e.target.contains(input) || turn) return;
     turn = { previousUser: identity(last('user')), previousReply: identity(last('assistant')), started: Date.now() };
-    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    observer.observe(document.body, {
+      subtree: true, childList: true, characterData: true, attributes: true,
+      attributeFilter: ['data-talvt-turn-state', 'data-final-response', 'data-turn-response',
+        'data-response-body', 'data-accepted-prompt-id', 'data-user-message-bubble', 'aria-hidden', 'hidden']
+    });
     schedule();
   }
   function schedule() {
@@ -437,6 +469,10 @@
     const reply = last('assistant');
     if (!user || !reply || identity(user) === turn.previousUser || identity(reply) === turn.previousReply ||
         !(user.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING) || !visible(reply)) return;
+    const group = reply.closest('[data-turn-key]');
+    if (group && group !== user.closest('[data-turn-key]')) return;
+    const state = reply.closest('[data-talvt-turn-state]')?.getAttribute('data-talvt-turn-state');
+    if (state && state !== 'complete') return;
     if (visible(document.querySelector('[data-testid="stop-button"]')) ||
         reply.matches('.result-streaming') || reply.querySelector('.result-streaming')) {
       schedule();
@@ -527,6 +563,10 @@
   runtime.onMessage.addListener((message, sender, reply) => {
     if (!runtime.id || sender.id !== runtime.id || sender.tab || message?.target !== 'chat') return;
     navigate();
+    if (message.type === 'availability') {
+      refresh();
+      return reply({ composer: !!currentInput, armed });
+    }
     if (message.type === 'settings') {
       settingsRead++;
       settings(message.globalListening);

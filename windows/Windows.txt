@@ -1,13 +1,13 @@
-Drachenohr · 龙之耳   0.4.0   |   Windows x64
+Drachenohr · 龙之耳   0.4.1   |   Windows x64
 
 选择版本
 
-Browser 只准备 Chrome 扩展，可直接在 ChatGPT 网页使用，无需 Codex、Node.js 或本地服务。也可从 GitHub Release 下载独立浏览器包。通过 Windows 安装器准备的 Browser 路径为 %LOCALAPPDATA%\Programs\Drachenohr-Browser-0.4.0\extension。
-Companion 内含同一份扩展，以及本地助手、演示、Chrome 本地通信程序和 MCP 服务。安装位置为 %LOCALAPPDATA%\Programs\Drachenohr-0.4.0。使用其他本机 stdio 客户端时可以取消勾选 Codex 注册。
+Browser 只准备 Chrome 扩展，可直接在 ChatGPT 网页使用，无需 Codex、Node.js 或本地服务。也可从 GitHub Release 下载独立浏览器包。通过 Windows 安装器准备的 Browser 路径为 %LOCALAPPDATA%\Programs\Drachenohr-Browser-0.4.1\extension。
+Companion 内含同一份扩展，以及本地助手、演示、Chrome 本地通信程序和 MCP 服务。安装位置为 %LOCALAPPDATA%\Programs\Drachenohr-0.4.1。使用其他本机 stdio 客户端时可以取消勾选 Codex 注册。
 
-首次使用或从 0.1.0、0.2.0、0.2.1、0.3.0 升级
+首次使用或从 0.1.0、0.2.0、0.2.1、0.3.0、0.4.0 升级
 
-1. Browser 用户复制安装器提供的扩展路径。Companion 用户打开桌面或开始菜单里的 Drachenohr Companion 0.4.0，点击「复制扩展路径」。已加载独立 0.4.0 扩展的用户无需重复加载。
+1. Browser 用户复制安装器提供的扩展路径。Companion 用户打开桌面或开始菜单里的 Drachenohr Companion 0.4.1，点击「复制扩展路径」。已加载独立 0.4.1 扩展的用户无需重复加载。
 2. 在 Chrome 116+ 地址栏输入 chrome://extensions/。停止旧版采集，移除旧版扩展。打开「开发者模式」，点击「加载已解压的扩展程序」，粘贴新扩展路径并确认。不要移动已加载的扩展目录。
 3. 在同一份 Chrome 配置中刷新 chatgpt.com 的对话页，打开龙之耳浮钮。
 
@@ -29,13 +29,13 @@ ChatGPT 网页按需录音
 
 本地 MCP 接入（可选）
 
-1. 选择 Companion 会注册本地通信程序。若检测到官方 0.2.0、0.2.1 或 0.3.0 原始注册路径、安装标识和清单，会更新到 0.4.0。其他同名注册项会保留并提示冲突。勾选 Codex 注册可添加 drachenohr 服务，或迁移官方 0.1.0、0.2.0、0.2.1、0.3.0 安装器生成的默认配置。升级只替换命令和参数里的旧路径，保留原有注释及其他配置。自定义或已禁用的服务、旧程序、旧快捷方式与配对码均保留。升级后请重启客户端并新建会话。
+1. 选择 Companion 会注册本地通信程序。若检测到官方 0.2.0、0.2.1、0.3.0 或 0.4.0 原始注册路径、安装标识和清单，会更新到 0.4.1。其他同名注册项会保留并提示冲突。勾选 Codex 注册可添加 drachenohr 服务，或迁移官方 0.1.0、0.2.0、0.2.1、0.3.0、0.4.0 安装器生成的默认配置。升级只替换命令和参数里的旧路径，保留原有注释及其他配置。自定义或已禁用的服务、旧程序、旧快捷方式与配对码均保留。升级后请重启客户端并新建会话。
 2. 点击助手的「打开本地演示」，或在 Chrome 播放有权分享的视频。打开龙之耳扩展，选择时长，勾选「允许 MCP 客户端读取本次音频」，点击「开始采集当前标签页」。首次使用时请允许 Chrome 本地通信。默认自动连接，无需手输配对码。
 3. 连接后连续播放满所选时长并暂停。若用内置演示，请选 5 秒，分别从两个场景开头播放约 6 秒再暂停。在客户端说「调用 hear_latest，描述听到的声音。如果无法听音，请说明收到了什么。」长音频可能受客户端大小和时间限制。结束时在扩展中点击「停止采集并清空缓存」。
 4. 如需手动添加服务，在客户端中选择 stdio 并填写以下内容。请把 %LOCALAPPDATA% 替换为实际绝对路径。
 名称    drachenohr
-命令    %LOCALAPPDATA%\Programs\Drachenohr-0.4.0\node.exe
-参数    %LOCALAPPDATA%\Programs\Drachenohr-0.4.0\src\server.js
+命令    %LOCALAPPDATA%\Programs\Drachenohr-0.4.1\node.exe
+参数    %LOCALAPPDATA%\Programs\Drachenohr-0.4.1\src\server.js
 
 连接排查
 
@@ -46,7 +46,7 @@ ChatGPT 网页按需录音
 
 移除
 
-停止采集并关闭相关客户端会话。若曾安装 Companion，先在 0.4.0 助手打开「自动连接设置」撤销本机注册。请在 Codex 或其他客户端设置中移除本安装包注册的 drachenohr 服务。若需退回旧版，保留原版本目录并重新运行对应安装器，再重新加载相应版本的 Chrome 扩展。
+停止采集并关闭相关客户端会话。若曾安装 Companion，先在 0.4.1 助手打开「自动连接设置」撤销本机注册。请在 Codex 或其他客户端设置中移除本安装包注册的 drachenohr 服务。若需退回旧版，保留原版本目录并重新运行对应安装器，再重新加载相应版本的 Chrome 扩展。
 在 Chrome 移除不再使用的扩展。关闭助手后可删除对应安装目录和 Drachenohr Companion 快捷方式。若已从此安装目录加载扩展且想继续使用网页版，请先从独立 Browser 包重新加载扩展。配对码仅在无其他程序需要它时再删除。
 
 源码与说明见 https://github.com/projectaloysia/drachenohr。Node.js 及其他运行依赖的许可证见 NODE-LICENSE.txt 和 THIRD-PARTY-NOTICES.txt。

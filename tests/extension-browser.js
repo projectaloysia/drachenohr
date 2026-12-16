@@ -17,6 +17,29 @@ const blank = 'https://chatgpt.com/';
 const archive = 'https://chatgpt.com/c/archive';
 const conversation = 'https://chatgpt.com/c/test';
 const marker = '[[DRACHENOHR:LISTEN]]';
+const composer = '#prompt-textarea, [data-composer-markdown]';
+const userRows = '[data-message-author-role=user], [data-user-message-bubble]';
+// An existing conversation on the newer ChatGPT renderer. Clone the archived
+// turn for subsequent messages so every turn has distinct transcript ids.
+const archiveHtml = `<main>
+  <div data-turn-key="archived"><div data-talvt-turn-state="complete"><div data-turn-transcript="live">
+    <div data-transcript-key="prior-user"><div>
+      <h4 data-conversation-role="user">你说：</h4>
+      <div data-accepted-prompt-id="prior"><div data-user-message-bubble="true" style="white-space:pre-wrap">Earlier question</div></div>
+    </div></div>
+    <div data-transcript-key="prior-reply" data-turn-response="answer">
+      <div data-chatgpt-assistant-response data-final-response>
+        <h4 data-conversation-role="assistant"></h4>
+        <div data-response-body="prior-answer"><div data-markdown-text-style="assistant-message"><p>${marker}</p></div></div>
+      </div>
+    </div>
+  </div></div></div>
+  <form data-composer-placement="thread" data-thread-find-composer="true"><fieldset>
+    <div data-composer-input><div data-composer-markdown contenteditable="true" role="textbox" aria-multiline="true" class="ProseMirror"></div></div>
+    <button type="submit" aria-label="发送" style="width:32px;height:32px"></button>
+    <input type="file" id="upload-files" hidden>
+  </fieldset></form>
+</main>`;
 
 async function testGlobalListening(context, popup, source) {
   let nextRequest = Date.now() + 3100; // The worker rate-limits consecutive dialogs.
@@ -27,8 +50,20 @@ async function testGlobalListening(context, popup, source) {
     await page.locator('#drachenohr-chat').waitFor();
     // Count both keys and clicks, even synthetic ones, to catch any automatic
     // submission. The fixture has no network form or real conversation.
-    await page.locator('#prompt-textarea').evaluate(field => {
+    await page.locator(composer).evaluate(field => {
+      const form = field.closest('form');
       function submit() {
+        if (form) {
+          const turn = document.querySelector('[data-turn-key]').cloneNode(true);
+          turn.dataset.turnKey = crypto.randomUUID();
+          turn.querySelector('[data-turn-response]').remove();
+          turn.querySelector('[data-transcript-key]').dataset.transcriptKey = crypto.randomUUID();
+          turn.querySelector('[data-accepted-prompt-id]').dataset.acceptedPromptId = crypto.randomUUID();
+          turn.querySelector('[data-user-message-bubble]').textContent = field.innerText.trim();
+          form.before(turn);
+          field.replaceChildren();
+          return;
+        }
         const row = document.createElement('div');
         row.dataset.messageAuthorRole = 'user';
         row.style.whiteSpace = 'pre-wrap';
@@ -36,11 +71,18 @@ async function testGlobalListening(context, popup, source) {
         document.querySelector('main').append(row);
         field.replaceChildren();
       }
-      const button = document.createElement('button');
-      button.dataset.testid = 'send-button';
-      button.textContent = 'Send';
-      button.addEventListener('click', submit);
-      field.after(button);
+      if (form) {
+        form.addEventListener('submit', e => {
+          e.preventDefault();
+          submit();
+        });
+      } else {
+        const button = document.createElement('button');
+        button.dataset.testid = 'send-button';
+        button.textContent = 'Send';
+        button.addEventListener('click', submit);
+        field.after(button);
+      }
       field.addEventListener('keydown', e => {
         if (e.key !== 'Enter') return;
         e.preventDefault();
@@ -57,6 +99,15 @@ async function testGlobalListening(context, popup, source) {
 
   async function reply(page, token) {
     await page.evaluate(text => {
+      const prior = document.querySelector('[data-turn-response]');
+      if (prior) {
+        const answer = prior.cloneNode(true);
+        answer.dataset.transcriptKey = crypto.randomUUID();
+        answer.querySelector('[data-response-body]').dataset.responseBody = crypto.randomUUID();
+        answer.querySelector('p').textContent = text;
+        [...document.querySelectorAll('[data-turn-transcript]')].at(-1).append(answer);
+        return;
+      }
       const row = document.createElement('div');
       row.dataset.messageAuthorRole = 'assistant';
       row.textContent = text;
@@ -65,15 +116,15 @@ async function testGlobalListening(context, popup, source) {
   }
   async function ask(page, token = marker) {
     await page.bringToFront();
-    const input = page.locator('#prompt-textarea');
-    const messages = page.locator('[data-message-author-role=user]');
+    const input = page.locator(composer);
+    const messages = page.locator(userRows);
     const count = await messages.count();
     const text = token === marker ? 'Can you hear this clip?' : 'Start recording this tab.';
     assert.equal(await input.innerText(), '');
     await input.click();
     await page.keyboard.type(text);
-    await page.waitForFunction(token =>
-      document.getElementById('prompt-textarea').innerText.includes(token), marker);
+    await page.waitForFunction(([selector, token]) =>
+      document.querySelector(selector).innerText.includes(token), [composer, marker]);
     const draft = await input.innerText();
     assert.ok(draft.includes(text), 'the original text must survive instruction insertion');
     assert.equal(draft.split(marker).length, 2);
@@ -82,19 +133,25 @@ async function testGlobalListening(context, popup, source) {
     }
     assert.equal(await messages.count(), count);
     assert.equal(await page.locator('#upload-files').evaluate(el => el.files.length), 0);
-    await input.press('Enter');
+    if (page.url() === archive) await page.getByRole('button', { name: '发送', exact: true }).click();
+    else await input.press('Enter');
+    assert.equal(await messages.count(), count + 1);
     assert.equal(await messages.last().innerText(), draft.trim());
     if (page.url() === blank) await page.evaluate(path => history.pushState({}, '', path),
       token === marker ? '/c/global-test' : '/c/recording');
     await waitForSetting(page, true);
     await source.bringToFront();
+    // The archived LISTEN remains the newest assistant text for two debounce checks.
+    if (page.url() === archive) await sleep(550);
     if (Date.now() < nextRequest) await sleep(nextRequest - Date.now());
+    const confirmation = new URL('listen.html#', popup.url()).href;
+    assert.ok(!context.pages().some(p => p.url().startsWith(confirmation)), 'historical commands must not open a dialog');
     const opened = context.waitForEvent('page');
     await reply(page, token);
     const dialog = await opened;
     nextRequest = Date.now() + 3100;
     await dialog.waitForLoadState();
-    assert.ok(dialog.url().startsWith(new URL('listen.html#', popup.url()).href));
+    assert.ok(dialog.url().startsWith(confirmation));
     if (token !== marker) return dialog;
     await dialog.locator('#review').waitFor();
     assert.equal(await dialog.isChecked('#review'), false);
@@ -105,11 +162,12 @@ async function testGlobalListening(context, popup, source) {
   }
 
   async function testRecordingSession(confirmEach) {
-    const page = await openChat(blank);
+    const page = await openChat(confirmEach ? archive : blank);
     await waitForSetting(page, true);
-    const input = page.locator('#prompt-textarea');
+    const input = page.locator(composer);
     const files = page.locator('#upload-files');
-    const messages = page.locator('[data-message-author-role=user]');
+    const messages = page.locator(userRows);
+    const historyCount = await messages.count();
     const fileCount = () => files.evaluate(el => el.files.length);
     async function turn(text, command) {
       await page.bringToFront();
@@ -161,7 +219,7 @@ async function testGlobalListening(context, popup, source) {
     }
 
     assert.equal(await extract('Extract the latest two seconds.', 'EXTRACT:2'), wavBytes(2));
-    assert.equal(await messages.count(), confirmEach ? 3 : 2);
+    assert.equal(await messages.count(), historyCount + (confirmEach ? 3 : 2));
     const during = await meter();
     await dialog.waitForFunction(value => document.querySelector('#meter').value > value, during);
     await dialog.locator('#sessionStop:enabled').waitFor();
@@ -175,7 +233,7 @@ async function testGlobalListening(context, popup, source) {
     assert.equal(await fileCount(), 0, 'stopping alone must not deliver audio');
     assert.equal(await extract('Extract the entire recording.', 'EXTRACT'), 44 + stopped * 32);
     assert.equal(await meter(), stopped);
-    assert.equal(await messages.count(), confirmEach ? 5 : 4, 'only explicit Enter presses send messages');
+    assert.equal(await messages.count(), historyCount + (confirmEach ? 5 : 4), 'only explicit user gestures send messages');
     assert.equal(await input.innerText(), '');
     await Promise.all([dialog.waitForEvent('close'), dialog.click('#deny')]);
     await page.close();
@@ -210,9 +268,9 @@ async function testGlobalListening(context, popup, source) {
   assert.equal(await first.locator('#upload-files').evaluate(el => el.files.length), 0);
   await first.bringToFront();
   const text = 'Another question';
-  await first.locator('#prompt-textarea').click();
+  await first.locator(composer).click();
   await first.keyboard.type(text);
-  assert.equal(await first.locator('#prompt-textarea').innerText(), text);
+  assert.equal(await first.locator(composer).innerText(), text);
   console.log('Global mode added a five-second draft once and respected cancellation in an older chat.');
   await testRecordingSession(false);
   await testRecordingSession(true);
@@ -253,11 +311,10 @@ try {
   await once(server, 'listening');
   await context.route('**/*', route => {
     const url = route.request().url();
-    if (url === blank || url === archive) {
-      const history = url === archive ? '<div data-message-author-role="user">Earlier question</div>' +
-        '<div data-message-author-role="assistant">Earlier answer</div>' : '';
+    if (url === archive) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: archiveHtml });
+    if (url === blank) {
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
-        '<main>' + history + '</main><div id="prompt-textarea" contenteditable="true"></div>' +
+        '<main></main><div id="prompt-textarea" contenteditable="true"></div>' +
         '<input type="file" id="upload-files">' });
     }
     if (url === conversation) return route.fulfill({contentType:'text/html', body:

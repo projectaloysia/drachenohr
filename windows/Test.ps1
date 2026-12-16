@@ -1,11 +1,11 @@
 # PowerShell 7 smoke test. Never run the installation entry point or touch HKCU.
 [CmdletBinding()]
-param([string]$Installer = '.local\v040\release\Drachenohr-Companion-0.4.0-windows-x64.exe')
+param([string]$Installer = '.local\v041\release\Drachenohr-Companion-0.4.1-windows-x64.exe')
 $ErrorActionPreference = 'Stop'
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Get-Item -LiteralPath $Installer).FullName))
-if ($assembly.GetName().Version -ne [version]'0.4.0.0') {throw 'Installer version mismatch'}
+if ($assembly.GetName().Version -ne [version]'0.4.1.0') {throw 'Installer version mismatch'}
 $unpack = $assembly.GetType('Setup').GetMethod('Unpack',[Reflection.BindingFlags]'NonPublic,Static')
-$dir = Join-Path (Get-Location).ProviderPath ('.local\v040\测试 ' + [guid]::NewGuid().ToString('N').Substring(0,8))
+$dir = Join-Path (Get-Location).ProviderPath ('.local\v041\测试 ' + [guid]::NewGuid().ToString('N').Substring(0,8))
 [string]$browser = Join-Path $dir 'Browser'
 [string]$companion = Join-Path $dir 'Companion'
 [IO.Directory]::CreateDirectory($dir) | Out-Null
@@ -52,11 +52,12 @@ $marker010 = 'F935CEB43825D830B92B7964A4BC0C8E40A5B07B93113F7EFF5E3B1B6CA3092C'
 $marker020 = '5031408DB32FD162C316848EC2D85873E14F8AFFCDC2BF18D06BB610A2271851'
 $marker021 = '6A0A77D550B10E0D627C98E3C2C7C5A2D757EC5C423023C1A1BECDC7A16AB96A'
 $marker030 = '29A62BA0853AF94DB7C3FC000329D25BF20C08D2D79B94C2DAEBD93274D6B520'
-$markers = @{'0.1.0'=$marker010; '0.2.0'=$marker020; '0.2.1'=$marker021; '0.3.0'=$marker030}
+$marker040 = 'F513F805970CF54502222BDA5474CED3BD4CB26E849EDE03F05E2255429B481B'
+$markers = @{'0.1.0'=$marker010; '0.2.0'=$marker020; '0.2.1'=$marker021; '0.3.0'=$marker030; '0.4.0'=$marker040}
 # Test the registration migration predicate using paths inside the temporary
 # directory. No RegistryKey is opened by this test.
 $upgrade = $assembly.GetType('ChromeHost').GetMethod('CanUpgrade',[Reflection.BindingFlags]'NonPublic,Static')
-foreach ($version in '0.2.0','0.2.1','0.3.0') {
+foreach ($version in '0.2.0','0.2.1','0.3.0','0.4.0') {
     [string]$oldHost = Join-Path $dir "Drachenohr-$version"
     [IO.Directory]::CreateDirectory($oldHost) | Out-Null
     [string]$oldManifest = "$oldHost\native-host.json"
@@ -70,7 +71,7 @@ foreach ($version in '0.2.0','0.2.1','0.3.0') {
     [IO.File]::AppendAllText($oldManifest,' ')
     if ($upgrade.Invoke($null,@($oldManifest,$companion))) {throw 'Accepted customized host manifest'}
 }
-Write-Output '0.2.0, 0.2.1 and 0.3.0 host migration checks passed without accessing HKCU.'
+Write-Output '0.2.0, 0.2.1, 0.3.0 and 0.4.0 host migration checks passed without accessing HKCU.'
 $cli = Get-Command codex.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
 $save = @{}
 foreach($name in 'USERPROFILE','HOME','LOCALAPPDATA','APPDATA','PATH','CODEX_HOME','TEMP','TMP') {
@@ -101,7 +102,7 @@ try {
         $hash=(Get-FileHash -LiteralPath $config).Hash
         Assert-CompanionExit 0
         if ((Get-FileHash -LiteralPath $config).Hash -ne $hash) {throw 'Changed existing registration'}
-        foreach ($version in '0.1.0','0.2.0','0.2.1','0.3.0') {
+        foreach ($version in '0.1.0','0.2.0','0.2.1','0.3.0','0.4.0') {
             $legacy = if ($version -eq '0.1.0') { "$profileDir\Programs\Drachenohr" } else { "$profileDir\Programs\Drachenohr-$version" }
             $marker = $markers[$version]
             [IO.Directory]::CreateDirectory($legacy) | Out-Null
@@ -154,7 +155,7 @@ try {
         $hash=(Get-FileHash -LiteralPath $config).Hash
         Assert-CompanionExit 3
         if ((Get-FileHash -LiteralPath $config).Hash -ne $hash) {throw 'Changed customized configuration'}
-        Write-Output 'Isolated registration, repeat, migration from 0.1.0, 0.2.0, 0.2.1 and 0.3.0, comments, disabled and custom settings passed.'
+        Write-Output 'Isolated registration, repeat, migration from 0.1.0, 0.2.0, 0.2.1, 0.3.0 and 0.4.0, comments, disabled and custom settings passed.'
     } else {Write-Output 'Codex CLI unavailable. Skipped CLI tests.'}
 } finally {
     foreach($entry in $save.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key,$entry.Value) }

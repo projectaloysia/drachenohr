@@ -9,7 +9,7 @@ param([Parameter(Mandatory)][string]$OutputPath)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = (Get-Location).ProviderPath
-$work = Join-Path $root '.local/v040'
+$work = Join-Path $root '.local/v041'
 $cache = Join-Path $work 'runtime-cache'
 $out = $OutputPath
 $version = 'v24.24.0'
@@ -50,7 +50,7 @@ if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notm
 $tracked = @(git -c core.quotepath=false ls-files -- extension src demo)
 if ($LASTEXITCODE -ne 0 -or 'extension/manifest.json' -notin $tracked -or 'extension/duration.js' -notin $tracked -or
     'extension/session.js' -notin $tracked -or 'extension/selection.js' -notin $tracked -or 'src/native.js' -notin $tracked) {
-    throw 'Build from a v0.4.0 checkout with the app sources in the Git index.'
+    throw 'Build from a v0.4.1 checkout with the app sources in the Git index.'
 }
 $sources = @(
     'package.json','package-lock.json','README.md','GUIDE.md','EXPERIMENT.md',
@@ -80,7 +80,7 @@ const manifest = require('./extension/manifest.json');
 const {createHash} = require('node:crypto');
 const id = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex')
   .slice(0, 32).replace(/./g, c => String.fromCharCode(97 + parseInt(c, 16)));
-if (id !== 'dmmeobmmkhkmmjmjknooaomabkdlhjio' || manifest.version !== '0.4.0' ||
+if (id !== 'dmmeobmmkhkmmjmjknooaomabkdlhjio' || manifest.version !== '0.4.1' ||
     lock.version !== manifest.version || require('./package.json').version !== manifest.version) {
   throw new Error('Unexpected extension ID or version');
 }

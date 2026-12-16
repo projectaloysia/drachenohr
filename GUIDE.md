@@ -1,10 +1,10 @@
-# Drachenohr 龙之耳 · 0.4.0 使用指南
+# Drachenohr 龙之耳 · 0.4.1 使用指南
 
 ## Browser · ChatGPT 网页版
 
-只用网页就下载 [Browser ZIP](https://github.com/projectaloysia/drachenohr/releases/download/v0.4.0/Drachenohr-Browser-0.4.0.zip)。把压缩包解压到不会随手删除的目录。打开桌面 Chrome 116+ 的 `chrome://extensions/`，开启开发者模式，点击「加载已解压的扩展程序」，选中包含 manifest.json 的目录。固定扩展图标，在同一个 Chrome 配置下刷新 chatgpt.com。无需登录 Codex 或安装桌面程序。
+只用网页就下载 [Browser ZIP](https://github.com/projectaloysia/drachenohr/releases/download/v0.4.1/Drachenohr-Browser-0.4.1.zip)。把压缩包解压到不会随手删除的目录。打开桌面 Chrome 116+ 的 `chrome://extensions/`，开启开发者模式，点击「加载已解压的扩展程序」，选中包含 manifest.json 的目录。固定扩展图标，在同一个 Chrome 配置下刷新 chatgpt.com。无需登录 Codex 或安装桌面程序。
 
-从 0.1、0.2.x 或 0.3.0 升级前请先停止采集。如果保留原目录，请把新版解压到原扩展目录，在扩展管理页点击重新加载，核对版本为 0.4.0，再刷新已有的对话页。从 0.1 升级还需核对新增的网站权限。更换目录时先移除旧扩展，再加载新目录。移除会清除扩展保存的配对码，不影响本机配对文件。Browser 和 Companion 包含相同 ID 的扩展，任选一份加载。
+从 0.1、0.2.x、0.3.0 或 0.4.0 升级前请先停止采集。如果保留原目录，请把新版解压到原扩展目录，在扩展管理页点击重新加载，核对版本为 0.4.1，再刷新已有的对话页。从 0.1 升级还需核对新增的网站权限。更换目录时先移除旧扩展，再加载新目录。移除会清除扩展保存的配对码，不影响本机配对文件。Browser 和 Companion 包含相同 ID 的扩展，任选一份加载。
 
 ### 开启一次，新老对话都能请求听音
 
@@ -51,6 +51,8 @@
 
 ### 没有弹窗或模型听不到
 
+- 如果只显示标记，没有弹出确认窗，请在 ChatGPT 页打开龙之耳，查看版本号和连接状态。0.4.1 兼容新版输入框与最终回答。未连接时先刷新网页。已连接但唤听关闭时，开启全局唤听或恢复本对话唤听。
+- 历史标记不会在刷新后自动执行。请重新发起一次请求，例如「打开龙之耳，开始按需录音」。`LISTEN` 请求定时录音或预缓存，`START` 请求按需录音。
 - 确认刷新过网页，且发出的消息中已带上唤听说明。助手需在你本轮发送后的新回复中单独写出标记。网页界面可能更新，若识别失败请使用手动入口。
 - 不能倒听未缓存的声音。刚开始播放、跳转或变速后要等缓存重新填满，受保护的视频可能静音。网页请求只针对本机浏览器可选的标签页。
 - 试听有声音但草稿没有附件时，可下载 WAV 后尝试手动添加。模型能否读取取决于会话支持的文件类型及音频能力。不能仅凭附件出现断言模型听到了。
@@ -58,7 +60,7 @@
 
 ## Companion · 可选的本机客户端
 
-Windows 使用 [Companion 安装包](https://github.com/projectaloysia/drachenohr/releases/download/v0.4.0/Drachenohr-Companion-0.4.0-windows-x64.exe)。安装器找不到 Codex 时默认 Browser，也可主动选择 Companion 给其他本机客户端使用。选择 Companion 后加载扩展，在视频页勾选本次 MCP 共享，首次允许 Chrome 连接本机应用。默认会自动握手。全局唤听由 Chrome 扩展独立完成。已使用 0.2.1 或 0.3.0 的桌面用户可只更新浏览器扩展。若更新 Companion，请重启客户端。5 分钟音频的单条 MCP 响应约 12.8 MB，客户端需能接收这一大小的消息。只有手动兼容模式才需要配对码。
+Windows 使用 [Companion 安装包](https://github.com/projectaloysia/drachenohr/releases/download/v0.4.1/Drachenohr-Companion-0.4.1-windows-x64.exe)。安装器找不到 Codex 时默认 Browser，也可主动选择 Companion 给其他本机客户端使用。选择 Companion 后加载扩展，在视频页勾选本次 MCP 共享，首次允许 Chrome 连接本机应用。默认会自动握手。全局唤听由 Chrome 扩展独立完成。已使用 0.2.1、0.3.0 或 0.4.0 的桌面用户可只更新浏览器扩展。若更新 Companion，请重启客户端。5 分钟音频的单条 MCP 响应约 12.8 MB，客户端需能接收这一大小的消息。只有手动兼容模式才需要配对码。
 
 原生模式通过 Windows 当前用户的命名管道提供只读访问。同一用户运行的其他本地程序也可能读取已共享的音频。请只在可信电脑上开启。连接期间可供多个 MCP 会话读取。结束时请点击「停止采集并清空缓存」。详见 [Windows 安装、移除及兼容说明](windows/Windows.txt)。
 
@@ -123,6 +125,6 @@ npm run test:browser
 npm run test:extension
 ```
 
-将 `CHROMIUM` 设为 Chrome for Testing 可执行文件的绝对路径后依次运行。测试使用临时配置和合成素材。最后一项会启动真实扩展，并播放低音量测试音。默认录制 30 秒。要测最长时长，在 PowerShell 执行 `$env:TEST_SECONDS=300` 后运行 `npm run test:extension`。覆盖范围见[实验记录](EXPERIMENT.md)。构建独立浏览器 ZIP 可从已提交的版本运行 `git archive --format=zip --output=Drachenohr-Browser-0.4.0.zip HEAD:extension`。
+将 `CHROMIUM` 设为 Chrome for Testing 可执行文件的绝对路径后依次运行。测试使用临时配置和合成素材。最后一项会启动真实扩展，并播放低音量测试音。默认录制 30 秒。要测最长时长，在 PowerShell 执行 `$env:TEST_SECONDS=300` 后运行 `npm run test:extension`。覆盖范围见[实验记录](EXPERIMENT.md)。构建独立浏览器 ZIP 可从已提交的版本运行 `git archive --format=zip --output=Drachenohr-Browser-0.4.1.zip HEAD:extension`。
 
 重新生成演示片可用 Python 3.10+、Pillow 和带 libvpx-vp9、libopus 的 FFmpeg，运行 `python3 demo/generate.py`。常规开发无需重新生成。

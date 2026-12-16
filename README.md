@@ -4,13 +4,13 @@
 
 一起看视频时，台词可以抄下来，停顿、语气和突然出现的音效却很难复述。龙之耳让 ChatGPT 在需要时请求听音，由你确认录制哪个 Chrome 标签页。**开始、停止、提取可以分开操作。**
 
-**0.4.0** · [下载 Browser 扩展](https://github.com/projectaloysia/drachenohr/releases/download/v0.4.0/Drachenohr-Browser-0.4.0.zip) · [可选的 Windows Companion](https://github.com/projectaloysia/drachenohr/releases/download/v0.4.0/Drachenohr-Companion-0.4.0-windows-x64.exe) · [使用指南](GUIDE.md) · [测试记录](EXPERIMENT.md)
+**0.4.1** · [下载 Browser 扩展](https://github.com/projectaloysia/drachenohr/releases/download/v0.4.1/Drachenohr-Browser-0.4.1.zip) · [可选的 Windows Companion](https://github.com/projectaloysia/drachenohr/releases/download/v0.4.1/Drachenohr-Companion-0.4.1-windows-x64.exe) · [使用指南](GUIDE.md) · [测试记录](EXPERIMENT.md)
 
 ## 先在 ChatGPT 网页试一次
 
 1. 解压 Browser 到固定目录。在 Chrome 地址栏输入 `chrome://extensions/`，开启开发者模式，点击「加载已解压的扩展程序」，选中包含 `manifest.json` 的文件夹。源码用户可直接选 [extension/](extension/)。
 2. 在 Chrome 工具栏点龙之耳，打开一次 **「全局唤听」**。刷新已打开的 [ChatGPT](https://chatgpt.com/) 页面。新老对话都能用，无需逐条复制指令。
-3. 正常输入问题，例如「帮我听一下隔壁视频里说了什么」。扩展会在草稿末尾自动补充一段可见、可编辑的调用说明。你照常发送，已识别到说明的对话会跳过。
+3. 在 ChatGPT 页打开扩展，看到「当前对话已连接，唤听已开启」即可正常输入问题，例如「帮我听一下隔壁视频里说了什么」。扩展会在草稿末尾自动补充一段可见、可编辑的调用说明。你照常发送，已识别到说明的对话会跳过。
 4. 让 ChatGPT「开始录音」。在龙之耳确认窗选择 Chrome 标签页，勾选共享音频。默认按钮授权本次对话在会话内多次提取。若想逐次确认，请先勾选「每次提取前再问我」。
 5. 听到关键片段时说「提取最近 20 秒」。也可以先说「停止录音」，随后再说「提取全部缓存」。**停止不会添加附件，提取不会中断录音。** 附件加入原对话草稿时网站可能立即上传，消息由你发送。
 
@@ -21,6 +21,8 @@
 | 停止录音 | `[[DRACHENOHR:STOP]]` |
 | 提取全部缓存 | `[[DRACHENOHR:EXTRACT]]` |
 | 定时录一段或取视频页预先缓存的片段 | `[[DRACHENOHR:LISTEN]]` |
+
+如果对话里只出现了指令，先看网页右侧有没有声波按钮。0.4.1 已适配新版 ChatGPT 的输入框和最终回答。请在扩展管理页重新加载扩展，再刷新对话。历史指令不会重放，请重新发起一次请求。
 
 **按需录音不限时**，滚动保留最近 5 分钟。提取可指定 1 至 300 整秒，未录够时取已有部分。停止后缓存不会定时过期，仍可反复提取。关闭录音窗、切换对话或撤销授权会结束会话并清空缓存。ChatGPT 只能在生成新回复时发出指令，无法在回复结束后自行定时唤醒。要精确把握停点，可以直接用录音窗里的按钮。
 

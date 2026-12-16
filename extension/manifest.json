@@ -1,7 +1,7 @@
 {
   "name": "Drachenohr · 龙之耳",
   "description": "ChatGPT 新老对话均可请求开始、停止录音和提取片段。由你确认共享标签页，保留最近 5 分钟，也支持定时录音。",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvmRfoDKlSTETIWn6n5lgLwwERbdhzBHmixlPiYub1rDCjaedan1c6litj6L71rdkkDIVTJ8mfY/lPYJdoBORNMTovRn3A0yyb6dNXIx5RiOF2Oi+NljIxtWgt31tKk58/mYdEyuD5/1hxshXQwl9mxGmbYsWxPVR9Uep6GWOPWrm+zTvPfi1pA+7grzJ4Jy711jw+oS6PitGCWcmKh7CoUIRg+RkY8FcmXBzSKOUZMHpc6tSTC/e/YeR4yU3P8KhJamq6iDdwkMMdRaly29USnyIdheXhHGgkef32ZL763/uvH6BB1YyUKSX3CIqniNIu93XFZaiSteJyI1CKGwwRwIDAQAB",

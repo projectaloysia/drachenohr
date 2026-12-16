@@ -6,7 +6,7 @@ import { nativeLatest, validateClip } from './native.js';
 import { DEFAULT_SECONDS, DURATIONS } from '../extension/duration.js';
 import { z } from 'zod';
 
-const server = new McpServer({ name: 'drachenohr', version: '0.4.0' });
+const server = new McpServer({ name: 'drachenohr', version: '0.4.1' });
 
 function audioResult(data, range) {
   return { content: [
