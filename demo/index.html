@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/logo.svg">
+  <title>音画同步测试 · Drachenohr 龙之耳</title>
+  <link rel="stylesheet" href="/demo.css">
+  <script defer src="/demo.js"></script>
+</head>
+<body>
+  <header>
+    <img class="logo" src="/logo.svg" alt="">
+    <strong>Drachenohr</strong> 龙之耳
+    <span class="local">本地演示</span>
+  </header>
+  <main>
+    <h1>音画同步测试</h1>
+    <p>在扩展中开启当前标签页采集。每次切换场景后，先播放 5 秒，再请助手描述声音和画面的对应关系。</p>
+    <section class="player" aria-label="演示视频">
+      <video src="/scenes.webm" playsinline preload="auto" aria-label="两个海边场景"></video>
+      <div class="controls">
+        <button id="play" aria-label="播放">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path id="triangle" d="M6 3L21 12L6 21Z" fill="currentColor"/>
+            <path id="bars" d="M8 4V20M16 4V20" stroke="currentColor" stroke-width="4"/>
+          </svg>
+        </button>
+        <output id="elapsed">00:00</output>
+        <input id="position" aria-label="播放进度" type="range" min="0" max="24" step="0.05" value="0">
+        <span>00:24</span>
+        <select id="speed" aria-label="播放速度">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2×</option>
+        </select>
+      </div>
+    </section>
+    <div class="scenes" role="group" aria-label="跳转并播放">
+      <button id="scene-a" data-time="0" aria-pressed="true">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="19" r="16" fill="#ff7e50"/>
+          <path d="M8 16Q10 9 17 8" stroke="#ffda9b" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+          <path d="M15 17v4M25 17v4M18 21q2 3 4 0" stroke="#152240" stroke-linecap="round" stroke-width="2" fill="none"/>
+        </svg>
+        <span>场景 01</span>海边弹跳<time datetime="PT0S">00:00</time>
+      </button>
+      <button id="scene-b" data-time="12" aria-pressed="false">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M20 1L26 13L39 16L29 25L32 38L20 32L8 38L11 25L1 16L14 13Z" fill="#a1f4db"/>
+          <path d="M15 18v4M25 18v4M18 22q2 3 4 0" stroke="#152240" stroke-linecap="round" stroke-width="2" fill="none"/>
+        </svg>
+        <span>场景 02</span>夜空闪耀<time datetime="PT12S">00:12</time>
+      </button>
+    </div>
+    <p id="error" role="alert"></p>
+  </main>
+</body>
+</html>

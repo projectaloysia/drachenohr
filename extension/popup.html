@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drachenohr · 龙之耳</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <header>
+    <img src="icon.svg" alt="" width="34" height="34">
+    <h1>Drachenohr <span>龙之耳</span></h1>
+    <span id="state" role="status">检查中</span>
+  </header>
+
+  <main>
+    <section class="monitor" aria-label="采集状态">
+      <div class="row">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 6.5h2"/></svg>
+        <b id="title" dir="auto">当前标签页</b>
+      </div>
+      <progress id="progress" max="5000" value="0" aria-label="已缓存的音频长度"></progress>
+      <div class="row readings">
+        <span>缓存 <strong id="duration">0.0</strong> / 5 秒</span>
+        <span id="clock">播放器时间未知</span>
+      </div>
+    </section>
+
+    <form id="settings">
+      <label class="row permission">
+        <input type="checkbox" id="share" aria-describedby="privacy" aria-controls="pairing">
+        允许 MCP 客户端读取本次音频
+      </label>
+      <p id="privacy">默认仅本地缓存。允许读取后，客户端可能会将音频发送给远程模型。</p>
+
+      <div id="pairing" hidden>
+        <div id="saved" class="row" hidden>
+          <span>已保存配对码</span>
+          <button type="button" id="change">更换</button>
+          <button type="button" id="forget">清除</button>
+        </div>
+        <div id="entry">
+          <label for="key">在项目目录运行 <code>npm run pair</code>，粘贴配对码</label>
+          <input id="key" type="password" spellcheck="false" autocomplete="off"
+            placeholder="32 位配对码 · 保存在本机" pattern="[0-9a-f]{32}" title="请输入 32 位小写十六进制配对码">
+        </div>
+      </div>
+      <button class="action" id="start" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11v2m5-7v12m5-16v20m5-15v10m5-6v2"/></svg>
+        开始采集当前标签页
+      </button>
+    </form>
+
+    <div id="session" hidden>
+      <b id="connection" role="status"></b>
+      <p id="scope"></p>
+      <button class="action" id="stop">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor"/></svg>
+        停止采集并清空缓存
+      </button>
+    </div>
+
+    <p role="alert" id="error" hidden></p>
+    <footer>仅采集标签页声音 · 不使用麦克风</footer>
+  </main>
+</body>
+</html>
