@@ -120,9 +120,9 @@
   const explanation = add(panel, 'p');
   function explain() {
     explanation.textContent = !globalListening
-      ? '在 Chrome 工具栏点击龙之耳，开启「全局唤听」，新老对话都能自动带上说明。也可只为本对话复制指令。'
+      ? '工具栏的「全局唤听」可开启 B 站视频页独立音轨。下方保留旧版手动操作。'
       : !armed ? '本对话已暂停唤听。新对话仍会自动开启。'
-      : '已开启全局唤听。输入时自动补充一次说明。你确认共享后，可让 ChatGPT 分别请求录音、停止和提取。';
+      : '已开启全局唤听。让 ChatGPT 用 Chrome 观看支持的视频页即可。这里保留手动录音，输入框内容不会被改写。';
   }
   const copyButton = button(panel, '复制唤听指令', copy, 'copy');
   const fallback = add(panel, 'textarea');
@@ -185,11 +185,6 @@
   let route = location.pathname;
   let globalListening = false;
   let settingsRead = 0;
-  let waitingForSettings = true;
-  let earlyInput;
-  let drafting = null;
-  let offered = false;
-  let composing = false;
   let armed = false;
   let turn;
   let pending;
@@ -198,95 +193,8 @@
   let lastRequest = 0;
   const observer = new MutationObserver(schedule);
 
-  // Only check mounted user messages once per conversation on the first edit.
-  // No transcript or conversation identifier is stored on disk or sent to the worker.
-  function hasInstruction() {
-    for (const row of document.querySelectorAll(rows.user)) {
-      const text = row.textContent;
-      if (text.includes('[[DRACHENOHR:START]]') && text.includes('[[DRACHENOHR:EXTRACT]]') &&
-          text.includes('[[DRACHENOHR:STOP]]') && text.includes('龙之耳')) return true;
-    }
-    return false;
-  }
-  function setValue(input, value) {
-    const { selectionStart, selectionEnd, selectionDirection } = input;
-    // Use the native setter so a controlled textarea observes an input change.
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, value);
-    input.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
-  }
-  const notifyEdit = (input, inputType) => input.dispatchEvent(new InputEvent('input', {
-    bubbles: true, inputType
-  }));
-  // Undo only our own intact paragraph. If the user edited it, leave it alone.
-  function withdraw(onlyIfEmpty = false) {
-    if (!drafting) return;
-    const { input, paragraph } = drafting;
-    if (!input.isConnected) { drafting = null; return; }
-    if (paragraph) {
-      // Rich-text editors may redraw the paragraph when committing the edit.
-      const block = paragraph.parentNode === input ? paragraph : input.lastElementChild;
-      if (block?.localName !== 'p' || block.childElementCount || block.textContent !== instruction) return;
-      if (onlyIfEmpty && input.textContent.trim() !== instruction) return;
-      block.remove();
-    } else {
-      if (!input.value.endsWith('\n\n' + instruction)) return;
-      const value = input.value.slice(0, -instruction.length - 2);
-      if (onlyIfEmpty && value.trim()) return;
-      setValue(input, value);
-    }
-    drafting = null;
-    offered = false;
-    notifyEdit(input, 'deleteContentBackward');
-  }
-  function prepare(input) {
-    if (!globalListening || !armed || composing || !runtime.id || input !== editor() ||
-        !chatPath(route) || input.matches(':disabled, [readonly], [aria-disabled="true"]')) return;
-    const plain = input instanceof HTMLTextAreaElement;
-    if (!plain && !input.isContentEditable) return;
-    const text = plain ? input.value : input.textContent;
-    if (offered) {
-      // An edited or deleted instruction must not reappear on the next key.
-      withdraw(true);
-      return;
-    }
-    if (!text.trim()) return;
-    offered = true;
-    if (text.includes(marker) || text.includes('[[DRACHENOHR:START]]') || hasInstruction()) return;
-    let paragraph;
-    if (plain) {
-      if (input.maxLength >= 0 && text.length + 2 + instruction.length > input.maxLength) {
-        return say('输入框长度不足，未加入唤听说明。可从龙之耳浮钮复制指令。');
-      }
-      setValue(input, text + '\n\n' + instruction);
-    } else {
-      // Keep the user's nodes, formatting and caret in place. The editor's
-      // DOM observer can import the appended paragraph as a regular edit.
-      paragraph = document.createElement('p');
-      paragraph.textContent = instruction;
-      input.append(paragraph);
-    }
-    drafting = { input, paragraph };
-    notifyEdit(input, 'insertText');
-    say('已自动补充唤听说明，可编辑或删除。录音仍需你确认。');
-  }
-  function onEdit(e) {
-    if (!e.isTrusted || !e.target.matches?.(editorSelector)) return;
-    navigate();
-    if (!waitingForSettings && (!globalListening || !armed)) return;
-    if (e.type === 'compositionstart') { composing = true; return; }
-    if (e.type === 'compositionend') composing = false;
-    if (e.isComposing || composing || e.inputType === 'historyUndo' || e.inputType === 'historyRedo') return;
-    const input = e.target;
-    if (waitingForSettings) earlyInput = input;
-    else queueMicrotask(() => prepare(input));
-  }
-  for (const event of ['input', 'compositionstart', 'compositionend']) {
-    document.addEventListener(event, onEdit, true);
-  }
+  // The ChatGPT editor belongs to the user. Never append instructions.
   function settings(value) {
-    waitingForSettings = false;
-    const input = earlyInput;
-    earlyInput = null;
     if (typeof value !== 'boolean' || value === globalListening) {
       if (!armed) launcher.title = '龙之耳 · 本对话唤听已关闭';
       return;
@@ -297,11 +205,9 @@
     copyButton.hidden = value;
     fallback.hidden = true;
     arm(value);
-    if (input && value) prepare(input);
   }
   function readSettings() {
     const read = ++settingsRead;
-    waitingForSettings = true;
     runtime.sendMessage({ target: 'web', type: 'settings' }).then(result => {
       if (read === settingsRead) settings(result?.globalListening);
     }).catch(() => { if (read === settingsRead) settings(false); });
@@ -323,7 +229,6 @@
   }
   function arm(on) {
     armed = on;
-    if (!on) withdraw();
     if (!pending?.sessionMode || !on) launcher.title = on ? defaultTitle : '龙之耳 · 本对话唤听已关闭';
     endTurn();
     for (const event of ['keydown', 'click', 'submit']) {
@@ -343,11 +248,6 @@
       Date.now() - turn.started < 15000;
     if (!opening && runtime.id)
       runtime.sendMessage({ target: 'web', type: 'revoke', route }).catch(() => {});
-    if (!opening) withdraw();
-    drafting = null;
-    earlyInput = null;
-    composing = false;
-    if (!opening) offered = false;
     route = next;
     launcher.title = defaultTitle;
     refresh();

@@ -347,8 +347,7 @@ try {
   await input.press('End');
   await page.keyboard.insertText('，请听一听');
   const draft = await input.innerText();
-  assert.equal(draft.split(marker).length, 2);
-  assert.ok(draft.includes('已有草稿，请听一听'));
+  assert.equal(draft,'已有草稿，请听一听');
   assert.equal(await count(), 0);
   assert.equal(await page.evaluate(() => sent), 0);
   await input.press('Enter');
@@ -369,12 +368,7 @@ try {
   }
   await navigate('/c/two', '请看这段视频');
   await input.fill('在吗');
-  assert.ok((await input.innerText()).includes(marker));
-  await page.evaluate(() => {
-    // Rich text editors can replace inserted nodes with fresh copies.
-    const p = document.querySelector('#prompt-textarea > p:last-child');
-    p.replaceWith(p.cloneNode(true));
-  });
+  assert.equal(await input.innerText(), '在吗');
   await receive({ ...settings, globalListening: false });
   assert.equal(await input.innerText(), '在吗');
   await receive(settings);
@@ -383,8 +377,7 @@ try {
   assert.equal(await input.innerText(), '下一段');
   await navigate('/g/g-test/c/previous', '龙之耳。请单独写 ' + marker);
   await input.fill('已经启用');
-  // A 0.3 conversation gets the new commands once on its next edit.
-  assert.ok((await input.innerText()).includes('[[DRACHENOHR:START]]'));
+  assert.equal(await input.innerText(), '已经启用');
   const upgraded = await input.innerText();
   await input.press('Enter');
   await input.fill('不再重复');
@@ -394,7 +387,7 @@ try {
   assert.equal(await input.innerText(), '已包含新版指令');
   await navigate('/g/g-test/project');
   await input.fill('请听这个项目中的视频');
-  assert.ok((await input.innerText()).includes(marker));
+  assert.equal(await input.innerText(), '请听这个项目中的视频');
   await input.press('Enter');
   await page.evaluate(() => history.pushState({}, '', '/g/g-test/c/project-chat'));
   await input.fill('接下来');
@@ -406,13 +399,13 @@ try {
   assert.equal(await count(), unopened);
   assert.match(await page.getByRole('status').innerText(), /首条消息/);
   await input.fill('首条');
-  assert.ok((await input.innerText()).includes(marker));
+  assert.equal(await input.innerText(), '首条');
   await input.fill('我选择删除说明');
   await page.keyboard.insertText('。');
   assert.equal(await input.innerText(), '我选择删除说明。');
   await navigate('/c/edited');
   await input.fill('测试');
-  await input.locator('p').evaluate(p => { p.textContent = '保留我的修改'; });
+  await input.fill('保留我的修改');
   await receive({ ...settings, globalListening: false });
   assert.ok((await input.innerText()).includes('保留我的修改'));
   await navigate('/c/off');
@@ -496,8 +489,7 @@ try {
   await receive(settings);
   await input.click();
   await page.keyboard.type('abc');
-  assert.ok((await input.inputValue()).startsWith('abc\n\n'));
-  assert.equal((await input.inputValue()).split(marker).length, 2);
+  assert.equal(await input.inputValue(), 'abc');
   assert.equal(await input.evaluate(el => el.selectionStart), 3);
   await receive({ ...settings, globalListening: false });
   assert.equal(await input.inputValue(), 'abc');
@@ -530,8 +522,7 @@ try {
   await page.getByRole('button', { name: '龙之耳', exact: true }).waitFor();
   await composer.fill('帮我听另一页的声音');
   const first = await composer.innerText();
-  assert.ok(first.includes('帮我听另一页的声音'));
-  for (const token of [marker, start, stop, extract]) assert.equal(first.split(token).length, 2);
+  assert.equal(first,'帮我听另一页的声音');
   assert.equal(await page.evaluate(() => sent), 0);
   await submit.click();
   await noCommand();

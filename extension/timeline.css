@@ -1,0 +1,84 @@
+[data-drachenohr-track] {
+  color-scheme: dark;
+  font:
+    14px/1.55 system-ui,
+    'Microsoft YaHei',
+    sans-serif;
+  padding: 16px 18px;
+  background: #0c1d29;
+  color: #f1fafb;
+  box-sizing: border-box;
+  border: 1px solid #294650;
+  border-radius: 16px;
+  text-align: left;
+  min-width: 0;
+}
+[data-drachenohr-track] [hidden] {
+  display: none !important;
+}
+[data-drachenohr-track] .track-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+}
+[data-drachenohr-track] strong {
+  font-size: 16px;
+}
+[data-drachenohr-track] span {
+  color: #78f2cd;
+  font-size: 12px;
+}
+[data-drachenohr-track] .track-time {
+  font-variant-numeric: tabular-nums;
+  margin: 10px 0;
+  color: #c2d8e4;
+  font-size: 13px;
+}
+[data-drachenohr-track] a {
+  color: #81f4d1;
+  text-underline-offset: 3px;
+}
+[data-drachenohr-track] small {
+  display: block;
+  margin-top: 10px;
+  color: #abc3d2;
+  font-size: 12px;
+}
+[data-drachenohr-track] :is(button, select, textarea) {
+  font: inherit;
+  box-sizing: border-box;
+  border: 0;
+  background: #203847;
+  color: inherit;
+  padding: 7px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+[data-drachenohr-track] button {
+  margin-left: auto;
+  font-size: 12px;
+}
+[data-drachenohr-track] button.track-primary {
+  flex: 1;
+  background: #78f2cd;
+  color: #0b2326;
+  font-weight: 700;
+  font-size: 14px;
+}
+[data-drachenohr-track] button:disabled {
+  opacity: 0.54;
+  cursor: default;
+}
+[data-drachenohr-track] textarea {
+  width: 100%;
+  font: 12px/1.4 monospace;
+  overflow-wrap: anywhere;
+  margin: 2px 0 8px;
+  cursor: text;
+  resize: vertical;
+}
+[data-drachenohr-track] :focus-visible {
+  outline: 2px solid #ffd280;
+  outline-offset: 2px;
+}

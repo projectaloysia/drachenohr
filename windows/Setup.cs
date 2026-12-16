@@ -13,15 +13,15 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Drachenohr · 龙之耳 Windows 安装程序")]
 [assembly: AssemblyProduct("Drachenohr")]
-[assembly: AssemblyVersion("0.4.1.0")]
+[assembly: AssemblyVersion("0.5.0.0")]
 
 internal static class Setup {
     const string Title = "Drachenohr · 龙之耳";
-    const string Marker = ".installed-0.4.1";
+    const string Marker = ".installed-0.5.0";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Parent = Path.Combine(Local, "Programs");
-    static readonly string Home = Path.Combine(Parent, "Drachenohr-0.4.1");
-    static readonly string Browser = Path.Combine(Parent, "Drachenohr-Browser-0.4.1");
+    static readonly string Home = Path.Combine(Parent, "Drachenohr-0.5.0");
+    static readonly string Browser = Path.Combine(Parent, "Drachenohr-Browser-0.5.0");
     static readonly string App = Path.Combine(Home,"Drachenohr.exe");
     static readonly Encoding Utf8 = new UTF8Encoding(false);
 
@@ -102,13 +102,13 @@ internal static class Setup {
     static void Shortcut(Environment.SpecialFolder folder) {
         string dir = Environment.GetFolderPath(folder);
         if (String.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
-        string link = Path.Combine(dir,"Drachenohr Companion 0.4.1.lnk");
+        string link = Path.Combine(dir,"Drachenohr Companion 0.5.0.lnk");
         if (File.Exists(link)) return;
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic shortcut = shell.CreateShortcut(link);
         shortcut.TargetPath = App;
         shortcut.WorkingDirectory = Home;
-        shortcut.Description = "龙之耳 0.4.1 · 浏览器扩展与可选 MCP 接入";
+        shortcut.Description = "龙之耳 0.5.0 · 浏览器扩展与可选 MCP 接入";
         shortcut.IconLocation = App + ",0";
         shortcut.Save();
     }
@@ -143,7 +143,7 @@ internal static class Setup {
     static void BrowserInstructions(Form f) {
         var text = "扩展文件已就绪。请在 Chrome 地址栏输入 chrome://extensions/，\n移除旧版扩展，启用「开发者模式」，点击「加载已解压的扩展程序」。\n\n" +
                    Path.Combine(Browser,"extension") +
-                   "\n\n选择上面的目录，刷新 chatgpt.com。点龙之耳浮钮，选择\n「开始按需录音」，共享正在播放的标签页音频。\n本轮对话可多次提取，可选「每次提取前再问我」。\n保留最近 5 分钟，停止后仍可提取，关闭窗口即清空。\n加入草稿时网站可能立即上传音频。消息由你发送。\n\n是否复制扩展路径？";
+                   "\n\n开启「全局唤听」，刷新 B 站视频和 ChatGPT。\n让 ChatGPT 用 Chrome 看视频。音轨片段在视频页可读。\n手动录音仍需确认，添加草稿时网站可能立即上传。\n\n是否复制扩展路径？";
         if (MessageBox.Show(f,text,Title,MessageBoxButtons.YesNo,MessageBoxIcon.Information) == DialogResult.Yes) {
             try { Clipboard.SetText(Path.Combine(Browser,"extension")); }
             catch (System.Runtime.InteropServices.ExternalException) { MessageBox.Show(f,"剪贴板正忙，请使用安装窗口中的路径。",Title); }
@@ -169,7 +169,7 @@ internal static class Setup {
             var head = new Panel { BackColor = dark, Bounds = new Rectangle(0,0,565,90) };
             head.Controls.Add(new PictureBox {Image= f.Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(26,18,54,54)});
             head.Controls.Add(new Label {Text=Title, ForeColor=Color.White, Font = new Font(f.Font.FontFamily,16f,FontStyle.Bold), Bounds = new Rectangle(96,15,430,40)});
-            head.Controls.Add(new Label {Text="0.4.1    /    Windows x64    /    仅当前用户", ForeColor=Color.FromArgb(121,245,204), Bounds=new Rectangle(97,53,438,28)});
+            head.Controls.Add(new Label {Text="0.5.0    /    Windows x64    /    仅当前用户", ForeColor=Color.FromArgb(121,245,204), Bounds=new Rectangle(97,53,438,28)});
             var desc = new Label {Text=detected ? "检测到 Codex。若只用 ChatGPT 网页版，可选 Browser。" : "未检测到 Codex。已选择 Browser，网页版无需桌面组件。", Bounds = new Rectangle(26,108,520,28)};
             var lite = new RadioButton {Text="Browser    浏览器扩展", Checked=!detected, Bounds = new Rectangle(28,143,510,28)};
             var liteInfo = new Label {Text="仅解压 Chrome 扩展。不会注册任何本地服务。", ForeColor=teal, Bounds = new Rectangle(47,174,490,25)};

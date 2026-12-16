@@ -4,7 +4,7 @@ const HZ = 16_000;
 const MAX_CLOCK_SKEW_MS = 1_500;
 
 // Encode from the oldest sample forward, including the wrap around the ring.
-function encodeWav(ring, oldest, count) {
+export function encodeWav(ring, oldest, count) {
   const wav = new Uint8Array(44 + count * 2);
   const view = new DataView(wav.buffer);
   const tag = (at, text) => wav.set(new TextEncoder().encode(text), at);

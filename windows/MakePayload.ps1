@@ -9,7 +9,7 @@ param([Parameter(Mandatory)][string]$OutputPath)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = (Get-Location).ProviderPath
-$work = Join-Path $root '.local/v041'
+$work = Join-Path $root '.local/v050'
 $cache = Join-Path $work 'runtime-cache'
 $out = $OutputPath
 $version = 'v24.24.0'
@@ -49,8 +49,9 @@ if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notm
 # Limit app files to the named release directories under source control.
 $tracked = @(git -c core.quotepath=false ls-files -- extension src demo)
 if ($LASTEXITCODE -ne 0 -or 'extension/manifest.json' -notin $tracked -or 'extension/duration.js' -notin $tracked -or
-    'extension/session.js' -notin $tracked -or 'extension/selection.js' -notin $tracked -or 'src/native.js' -notin $tracked) {
-    throw 'Build from a v0.4.1 checkout with the app sources in the Git index.'
+    'extension/timeline.js' -notin $tracked -or 'src/watch.js' -notin $tracked -or
+    'extension/bili-source.js' -notin $tracked -or 'extension/session.js' -notin $tracked -or 'extension/selection.js' -notin $tracked -or 'src/native.js' -notin $tracked) {
+    throw 'Build from a v0.5.0 checkout with the app sources in the Git index.'
 }
 $sources = @(
     'package.json','package-lock.json','README.md','GUIDE.md','EXPERIMENT.md',
@@ -80,7 +81,7 @@ const manifest = require('./extension/manifest.json');
 const {createHash} = require('node:crypto');
 const id = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex')
   .slice(0, 32).replace(/./g, c => String.fromCharCode(97 + parseInt(c, 16)));
-if (id !== 'dmmeobmmkhkmmjmjknooaomabkdlhjio' || manifest.version !== '0.4.1' ||
+if (id !== 'dmmeobmmkhkmmjmjknooaomabkdlhjio' || manifest.version !== '0.5.0' ||
     lock.version !== manifest.version || require('./package.json').version !== manifest.version) {
   throw new Error('Unexpected extension ID or version');
 }
@@ -139,7 +140,7 @@ inspect('.');
 console.log(process.version,packages+' packages',files+' files',bytes+' bytes');
 '@ | & $exe -
     if ($LASTEXITCODE) { throw 'Third-party notices or payload validation failed' }
-    & $exe --input-type=module -e "await import('@modelcontextprotocol/sdk/server/mcp.js'); await import('ws'); await import('zod'); await import('./src/bridge.js'); await import('./src/native.js'); await import('./demo/server.js');" smoke
+    & $exe --input-type=module -e "await import('@modelcontextprotocol/sdk/server/mcp.js'); await import('ws'); await import('zod'); await import('./src/bridge.js'); await import('./src/native.js'); await import('./demo/server.js'); await import('./src/watch.js');" smoke
     if ($LASTEXITCODE) { throw 'Runtime import smoke test failed' }
 } finally { Pop-Location }
 [IO.Directory]::Move($stage, $out)

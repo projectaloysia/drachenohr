@@ -2,33 +2,31 @@
 
 *Give your AI a sense of hearing.*
 
-一起看视频时，台词可以抄下来，停顿、语气和突然出现的音效却很难复述。龙之耳让 ChatGPT 在需要时请求听音，由你确认录制哪个 Chrome 标签页。**开始、停止、提取可以分开操作。**
+龙之耳把视频原声按播放进度切成可独立读取的 WAV。通过 ChatGPT 的 Chrome 工具看视频时，助手可以在同一轮里取原声、看画面、再跳到下一个位置。**无需复制指令、上传附件或修改输入框。**
 
-**0.4.1** · [下载 Browser 扩展](https://github.com/projectaloysia/drachenohr/releases/download/v0.4.1/Drachenohr-Browser-0.4.1.zip) · [可选的 Windows Companion](https://github.com/projectaloysia/drachenohr/releases/download/v0.4.1/Drachenohr-Companion-0.4.1-windows-x64.exe) · [使用指南](GUIDE.md) · [测试记录](EXPERIMENT.md)
+**0.5.0** · [Chrome 扩展](https://github.com/projectaloysia/drachenohr/releases/download/v0.5.0/Drachenohr-Browser-0.5.0.zip) · [Windows 安装包](https://github.com/projectaloysia/drachenohr/releases/download/v0.5.0/Drachenohr-Companion-0.5.0-windows-x64.exe) · [使用指南](GUIDE.md) · [实测记录](EXPERIMENT.md)
 
-## 先在 ChatGPT 网页试一次
+## 用 Chrome 看 B 站视频
 
-1. 解压 Browser 到固定目录。在 Chrome 地址栏输入 `chrome://extensions/`，开启开发者模式，点击「加载已解压的扩展程序」，选中包含 `manifest.json` 的文件夹。源码用户可直接选 [extension/](extension/)。
-2. 在 Chrome 工具栏点龙之耳，打开一次 **「全局唤听」**。刷新已打开的 [ChatGPT](https://chatgpt.com/) 页面。新老对话都能用，无需逐条复制指令。
-3. 在 ChatGPT 页打开扩展，看到「当前对话已连接，唤听已开启」即可正常输入问题，例如「帮我听一下隔壁视频里说了什么」。扩展会在草稿末尾自动补充一段可见、可编辑的调用说明。你照常发送，已识别到说明的对话会跳过。
-4. 让 ChatGPT「开始录音」。在龙之耳确认窗选择 Chrome 标签页，勾选共享音频。默认按钮授权本次对话在会话内多次提取。若想逐次确认，请先勾选「每次提取前再问我」。
-5. 听到关键片段时说「提取最近 20 秒」。也可以先说「停止录音」，随后再说「提取全部缓存」。**停止不会添加附件，提取不会中断录音。** 附件加入原对话草稿时网站可能立即上传，消息由你发送。
+1. 在 Chrome 116+ 的 `chrome://extensions/` 开启开发者模式，加载解压后的 Browser 目录。源码用户选 [extension/](extension/)。升级时可覆盖原目录后重新加载。0.5.0 新增 B 站视频页访问权限，请核对 Chrome 提示。
+2. 点扩展并开启「全局唤听」，刷新已打开的 ChatGPT 和 B 站视频页。播放器出现「视频原声」后即可使用。此路径无需 Codex、桌面服务或 API 密钥。
+3. 在网页版 ChatGPT 选择官方 Chrome 工具或指定该标签页，正常提问，例如「看看这个视频，结合画面和声音聊聊它的笑点。」使用能操作本机 Chrome、处理音频的模型。助手是否选取片段由其自行决定。
 
-| 你可以说 | 助手在新回复中单独写一行 |
-| --- | --- |
-| 开始录音 | `[[DRACHENOHR:START]]` |
-| 提取最近 20 秒 | `[[DRACHENOHR:EXTRACT:20]]` |
-| 停止录音 | `[[DRACHENOHR:STOP]]` |
-| 提取全部缓存 | `[[DRACHENOHR:EXTRACT]]` |
-| 定时录一段或取视频页预先缓存的片段 | `[[DRACHENOHR:LISTEN]]` |
+默认以播放点为中心取 **9 秒**，可改为 3、5、15 或 30 秒。跳转会更新候选时间段，已取出的片段保持不变，重新提取即可换段。模型能分段交替分析，无法保证逐秒听完全片。
 
-如果对话里只出现了指令，先看网页右侧有没有声波按钮。0.4.1 已适配新版 ChatGPT 的输入框和最终回答。请在扩展管理页重新加载扩展，再刷新对话。历史指令不会重放，请重新发起一次请求。
+开启全局唤听后，支持的 B 站视频页会自动读取播放器已经请求的独立音轨。提取的片段以 WAV 和 Base64 数据在该页提供，页面脚本和获准访问的助手均可能读取。关闭音轨或关掉全局开关可释放页面中的缓存。只处理你有权使用和分享的内容。
 
-**按需录音不限时**，滚动保留最近 5 分钟。提取可指定 1 至 300 整秒，未录够时取已有部分。停止后缓存不会定时过期，仍可反复提取。关闭录音窗、切换对话或撤销授权会结束会话并清空缓存。ChatGPT 只能在生成新回复时发出指令，无法在回复结束后自行定时唤醒。要精确把握停点，可以直接用录音窗里的按钮。
+## 本机同步播放器
 
-**定时录音**默认 30 秒，支持 5、15、30 秒或 1、2、3、5 分钟，录满自动停止。也可以先在视频页开启缓存，再请求听取刚才的声音。网页功能无需 Codex、Node.js、API 密钥或额外服务器。
+需要复现网页版实测，或原页未提供可读取的音轨时，可使用独立播放器。需 Node.js 22.14+、yt-dlp 和 FFmpeg。后两项需自行安装并加入 PATH。
 
-网页唤听是扩展识别当前会话新回复中的约定标记。它不注册 ChatGPT 云端工具。添加草稿附件时网站就可能上传文件。页面结构、WAV 支持及模型音频能力会影响结果。扩展也提供本地播放和下载。ChatGPT 云浏览器里的标签页不在本机选择器中。
+```sh
+npm run watch -- "https://www.bilibili.com/video/BV1qJUuzcEoi/"
+```
+
+把命令输出的本机播放器地址交给 ChatGPT 的 Chrome 工具。标题和画面旁会显示同一套音轨控件。仅监听 127.0.0.1，使用随机地址，持有地址的本机客户端可读，按 Ctrl+C 停止。详见[限制和隐私](GUIDE.md)。
+
+**实测范围**　网页版 GPT‑6.3 Astra 在同步播放器中自行发现原声控件，用一条自然语言问题取了三段各 9 秒的音频。原 B 站页面另用隔离 Chrome 加载扩展实测。两项测试使用同一视频和同一套切片代码。
 
 ## 可选桌面接入
 
@@ -38,9 +36,9 @@ Windows x64 安装包提供 Browser 和 Companion 两种模式。没找到 Codex
 
 ## Browser quick start
 
-Use desktop Chrome 116 or later. Extract the Browser ZIP, enable developer mode at `chrome://extensions/`, and load the folder containing `manifest.json`. Turn on **全局唤听** in the extension popup once and refresh open chatgpt.com pages. Type normally in a new or existing chat. A visible, editable listening instruction is added to your draft if needed. Send your question as usual. Ask the assistant to start recording, then choose a tab and share its audio. This allows repeated extraction into that chat’s draft unless you select **每次提取前再问我** to approve each request. Ask for the last 20 seconds or the entire buffer during recording or after stopping. On-demand recording has no time limit. The window keeps the latest five minutes of audio, even after you stop. Closing it clears the buffer. You send each message yourself. Timed capture remains available with a 30-second default.
+Load the Browser ZIP unpacked in Chrome 116+, enable **全局唤听**, and refresh Bilibili and ChatGPT. Ask ChatGPT to watch an eligible BV video using its Chrome tool. A panel on the video page offers timestamped WAV excerpts centered on the playhead. The extension leaves chat drafts alone. The selected audio is readable on that page. Browser access, audio support and the model’s own choice of actions matter.
 
-The extension has no backend dependency. A website can upload attachments immediately. A draft attachment does not guarantee model audio support. You can preview or download the WAV locally. Only local tabs are available.
+The optional local player runs with `npm run watch -- "<public Bilibili BV URL>"` and needs yt-dlp and FFmpeg on PATH. Only clients with access to the loopback address and its random path can open the session. Stop the server with Ctrl+C. Previous manual recording and desktop MCP modes remain available.
 
 ## Development
 
@@ -51,10 +49,11 @@ npm ci
 npm test
 npm run test:chat
 npm run test:browser
+npm run test:timeline
 npm run test:extension
 ```
 
-Set `CHROMIUM` to a Chrome for Testing executable for the browser tests. Run these in sequence. The last test uses a clean temporary profile, an intercepted chat fixture, and the bundled demo. It plays a quiet test tone. Set the environment variable `TEST_SECONDS=300` to exercise a full five-minute capture. See the [experiment log](EXPERIMENT.md) for coverage and limitations.
+Set `CHROMIUM` to a Chrome for Testing executable for the browser tests. Run these in sequence. The extension tests use clean temporary profiles, an intercepted chat fixture, and the bundled demo. The last test plays a quiet test tone. Set the environment variable `TEST_SECONDS=300` to exercise a full five-minute capture. See the [experiment log](EXPERIMENT.md) for coverage and limitations.
 
 | Local MCP mode | Command | Tool |
 | --- | --- | --- |

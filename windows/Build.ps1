@@ -4,7 +4,7 @@ param()
 $ErrorActionPreference = 'Stop'
 $src = $PSScriptRoot
 $root = (Get-Location).ProviderPath
-$workspace = Join-Path $root '.local/v041'
+$workspace = Join-Path $root '.local/v050'
 $work = Join-Path $workspace ('build-' + [guid]::NewGuid().ToString('N').Substring(0,8))
 $payload = Join-Path $work 'payload'
 $dist = Join-Path $workspace 'release'
@@ -55,7 +55,7 @@ function Write-ReleaseArchive([string]$path, [string]$dir, [string[]]$paths) {
                 $file = Get-Item -LiteralPath $full -Force
                 if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint -or $relative -match '(^|[\\/])(\.git|\.npmrc|\.drachenohr|codex-status\.txt|config\.toml|pairing-key|\.env)([\\/]|$)') { throw "Unexpected path $relative" }
                 $entry = $zip.CreateEntry($relative.Replace('\','/'),[IO.Compression.CompressionLevel]::Optimal)
-                $entry.LastWriteTime = [DateTimeOffset]'2026-12-16T00:00:00Z'
+                $entry.LastWriteTime = [DateTimeOffset]'2026-12-17T00:00:00Z'
                 $output = $entry.Open()
                 try {
                     $inputFile = [IO.File]::OpenRead($full)
@@ -69,7 +69,7 @@ $paths = @([IO.Directory]::EnumerateFiles($payload,'*',[IO.SearchOption]::AllDir
 Write-ReleaseArchive $archive $payload $paths
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
 [IO.File]::WriteAllText("$work\Payload.cs", ('internal static class Payload { internal const string Hash = "' + $hash + '"; }'))
-$name = 'Drachenohr-Companion-0.4.1-windows-x64.exe'
+$name = 'Drachenohr-Companion-0.5.0-windows-x64.exe'
 & $csc @common '/reference:Microsoft.CSharp.dll,System.IO.Compression.dll' "/resource:$archive,files.zip" "/out:$dist\$name" "$src\Setup.cs" "$src\ChromeHost.cs" "$work\Payload.cs"
 if ($LASTEXITCODE) {throw 'Failed to compile the installer.'}
 Get-FileHash -LiteralPath "$dist\$name" -Algorithm SHA256 | Format-List Path,Hash

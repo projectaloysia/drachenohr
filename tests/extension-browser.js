@@ -123,14 +123,8 @@ async function testGlobalListening(context, popup, source) {
     assert.equal(await input.innerText(), '');
     await input.click();
     await page.keyboard.type(text);
-    await page.waitForFunction(([selector, token]) =>
-      document.querySelector(selector).innerText.includes(token), [composer, marker]);
     const draft = await input.innerText();
-    assert.ok(draft.includes(text), 'the original text must survive instruction insertion');
-    assert.equal(draft.split(marker).length, 2);
-    for (const command of ['START', 'STOP', 'EXTRACT', 'EXTRACT:2']) {
-      assert.ok(draft.includes('[[DRACHENOHR:' + command + ']]'), 'missing instruction for ' + command);
-    }
+    assert.equal(draft,text,'opening Chrome must never add instructions');
     assert.equal(await messages.count(), count);
     assert.equal(await page.locator('#upload-files').evaluate(el => el.files.length), 0);
     if (page.url() === archive) await page.getByRole('button', { name: '发送', exact: true }).click();

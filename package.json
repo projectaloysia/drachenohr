@@ -1,6 +1,6 @@
 {
   "name": "drachenohr",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,6 +10,8 @@
     "start": "node src/server.js",
     "fixture": "node src/server.js --fixtures",
     "demo": "node demo/server.js",
+    "watch": "node src/watch.js",
+    "test:timeline": "node tests/timeline-browser.js",
     "test": "node --test tests/*.test.js",
     "test:browser": "node tests/browser.js",
     "test:chat": "node tests/chat-browser.js",

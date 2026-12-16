@@ -164,6 +164,13 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   });
 });
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message.target === 'bili' && message.type === 'settings' && sender?.id === chrome.runtime.id &&
+      sender.frameId === 0 && sender.url?.startsWith('https://www.bilibili.com/video/')) {
+    chrome.storage.local.get('globalListening').then(
+      result => respond({ globalListening: result.globalListening === true }),
+      () => respond({ globalListening: false }));
+    return true;
+  }
   if (message.target === 'web' || message.target === 'listen') {
     const issued = web.generation;
     enqueue(() => message.target === 'web'

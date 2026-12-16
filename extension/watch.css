@@ -1,0 +1,97 @@
+body {
+  color-scheme: dark;
+  background: #07121b;
+  color: #e9f4f8;
+  margin: 0;
+  font:
+    15px/1.5 system-ui,
+    'Microsoft YaHei',
+    sans-serif;
+}
+main {
+  max-width: 1340px;
+  margin: auto;
+  padding: 0 4vw;
+}
+header,
+nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header {
+  justify-content: space-between;
+  border-bottom: 1px solid #294650;
+  padding: 26px 0;
+  margin-bottom: 32px;
+}
+header b {
+  font-size: 20px;
+  color: #7cf3ce;
+}
+a {
+  color: #b3d6e7;
+  text-underline-offset: 4px;
+}
+.watch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 354px;
+  gap: 20px;
+  align-items: start;
+}
+video {
+  width: 100%;
+  max-height: 69vh;
+  display: block;
+  min-height: 210px;
+  background: #020506;
+  border-radius: 14px;
+}
+nav {
+  margin-top: 14px;
+}
+button,
+input {
+  font: inherit;
+  background: #1b3441;
+  border: 1px solid #294b5c;
+  border-radius: 9px;
+  color: inherit;
+  padding: 7px 13px;
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  background: #2a4b58;
+}
+label {
+  margin-left: auto;
+}
+input {
+  width: 76px;
+}
+footer {
+  color: #91adbd;
+  font-size: 13px;
+  margin: 26px 0;
+}
+@media (max-width: 880px) {
+  .watch {
+    grid-template-columns: 1fr;
+  }
+  header {
+    margin-bottom: 16px;
+  }
+  nav {
+    gap: 6px;
+  }
+  button,
+  input {
+    padding: 6px;
+  }
+  video {
+    max-height: 55vh;
+  }
+}
