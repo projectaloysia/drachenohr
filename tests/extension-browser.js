@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 import { createDemo } from '../demo/server.js';
 
@@ -12,7 +13,131 @@ const seconds = Number(process.env.TEST_SECONDS || DEFAULT_SECONDS);
 const ext = resolve(process.env.TEST_EXTENSION || 'extension');
 const server = createDemo();
 const demo = 'http://127.0.0.1:4318/';
+const blank = 'https://chatgpt.com/';
+const archive = 'https://chatgpt.com/c/archive';
 const conversation = 'https://chatgpt.com/c/test';
+const marker = '[[DRACHENOHR:LISTEN]]';
+
+async function testGlobalListening(context, popup, source) {
+  const nextRequest = Date.now() + 3100; // The worker rate-limits consecutive requests.
+  const toggle = popup.locator('#globalListening');
+  async function openChat(url) {
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.locator('#drachenohr-chat').waitFor();
+    // Only the test's own Enter commits a synthetic user message. There is
+    // no network form, send button or real conversation on this page.
+    await page.locator('#prompt-textarea').evaluate(field => {
+      field.addEventListener('keydown', e => {
+        if (!e.isTrusted || e.key !== 'Enter') return;
+        e.preventDefault();
+        const row = document.createElement('div');
+        row.dataset.messageAuthorRole = 'user';
+        row.style.whiteSpace = 'pre-wrap';
+        row.textContent = field.innerText.trim();
+        document.querySelector('main').append(row);
+        field.replaceChildren();
+      });
+    });
+    return page;
+  }
+  const waitForSetting = (page, enabled) => page.waitForFunction(value =>
+    document.querySelector('#drachenohr-chat')?.shadowRoot?.querySelector('[role=switch]')
+      ?.getAttribute('aria-checked') === String(value), enabled);
+  const stored = enabled => popup.waitForFunction(async value =>
+    (await chrome.storage.local.get('globalListening')).globalListening === value, enabled);
+
+  async function ask(page) {
+    await page.bringToFront();
+    const input = page.locator('#prompt-textarea');
+    const messages = page.locator('[data-message-author-role=user]');
+    const count = await messages.count();
+    const text = 'Can you hear this clip?';
+    assert.equal(await input.innerText(), '');
+    await input.click();
+    await page.keyboard.type(text);
+    await page.waitForFunction(token =>
+      document.getElementById('prompt-textarea').innerText.includes(token), marker);
+    const draft = await input.innerText();
+    assert.ok(draft.includes(text), 'the original text must survive instruction insertion');
+    assert.equal(draft.split(marker).length, 2);
+    assert.equal(await messages.count(), count);
+    assert.equal(await page.locator('#upload-files').evaluate(el => el.files.length), 0);
+    await input.press('Enter');
+    assert.equal(await messages.last().innerText(), draft.trim());
+    if (page.url() === blank) await page.evaluate(() => history.pushState({}, '', '/c/global-test'));
+    await waitForSetting(page, true);
+    await source.bringToFront();
+    if (Date.now() < nextRequest) await sleep(nextRequest - Date.now());
+    const opened = context.waitForEvent('page');
+    await page.evaluate(token => {
+      const row = document.createElement('div');
+      row.dataset.messageAuthorRole = 'assistant';
+      row.textContent = token;
+      document.querySelector('main').append(row);
+    }, marker);
+    const dialog = await opened;
+    await dialog.locator('#review').waitFor();
+    assert.equal(await dialog.isChecked('#review'), false);
+    await dialog.selectOption('#seconds', '5');
+    assert.match(await dialog.locator('#choose').innerText(), /5 秒后加入草稿/);
+    await dialog.click('#choose');
+    return dialog;
+  }
+
+  // One conversation predates the change. A brand new one must get the saved default.
+  const first = await openChat(archive);
+  await waitForSetting(first, false);
+  await popup.bringToFront();
+  await toggle.check();
+  await stored(true);
+  await waitForSetting(first, true);
+  await popup.reload();
+  await popup.locator('#globalListening:enabled:checked').waitFor();
+  assert.equal(await popup.isChecked('#share'), false);
+  if (process.env.PREVIEW) await popup.locator('body').screenshot({ path: '.local/popup-global.png' });
+
+  const second = await openChat(blank);
+  await waitForSetting(second, true);
+  const auto = await ask(second);
+  await auto.waitForFunction(() => document.querySelector('#heading').textContent.includes('请检查 ChatGPT 草稿'),
+    null, { timeout: 25000 });
+  assert.ok(await auto.isHidden('#approve'));
+  assert.equal(await second.locator('#upload-files').evaluate(el => el.files[0]?.size), wavBytes(5));
+  assert.equal(await second.locator('[data-message-author-role=user]').count(), 1);
+  await auto.close();
+
+  const cancel = await ask(first);
+  await cancel.waitForFunction(() => document.querySelector('#meter').value > 200);
+  await Promise.all([cancel.waitForEvent('close'), cancel.click('#deny')]);
+  assert.equal(await first.locator('#upload-files').evaluate(el => el.files.length), 0);
+  await first.bringToFront();
+  const text = 'Another question';
+  await first.locator('#prompt-textarea').click();
+  await first.keyboard.type(text);
+  assert.equal(await first.locator('#prompt-textarea').innerText(), text);
+  console.log('Global mode added a five-second draft once and respected cancellation in an older chat.');
+
+  // Start a second popup view so the storage event path runs independently
+  // of the control that saved the setting. Both chat tabs must follow it.
+  const other = await context.newPage();
+  await other.goto(popup.url());
+  await other.locator('#globalListening:enabled:checked').waitFor();
+  await other.uncheck('#globalListening');
+  await stored(false);
+  await popup.locator('#globalListening:enabled:not(:checked)').waitFor();
+  await waitForSetting(first, false);
+  await waitForSetting(second, false);
+  await other.close();
+  const third = await openChat(blank);
+  await waitForSetting(third, false);
+  await third.locator('#prompt-textarea').click();
+  await third.keyboard.type(text);
+  await third.keyboard.press('Enter');
+  assert.equal(await third.locator('[data-message-author-role=user]').innerText(), text);
+  for (const page of [first, second, third]) await page.close();
+  console.log('Global listening survived reopening, synced across tabs and preserved typed text.');
+}
 const context = await chromium.launchPersistentContext('', {
   executablePath: process.env.CHROMIUM, headless: true, channel: 'chromium',
   ignoreDefaultArgs: ['--mute-audio'],
@@ -27,6 +152,13 @@ try {
   await once(server, 'listening');
   await context.route('**/*', route => {
     const url = route.request().url();
+    if (url === blank || url === archive) {
+      const history = url === archive ? '<div data-message-author-role="user">Earlier question</div>' +
+        '<div data-message-author-role="assistant">Earlier answer</div>' : '';
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+        '<main>' + history + '</main><div id="prompt-textarea" contenteditable="true"></div>' +
+        '<input type="file" id="upload-files">' });
+    }
     if (url === conversation) return route.fulfill({contentType:'text/html', body:
       '<main></main><form><div id="prompt-textarea" contenteditable="true">listen</div>' +
       '<input type="file" id="upload-files"></form>' });
@@ -137,6 +269,8 @@ try {
   const popup = await context.newPage();
   await popup.goto('chrome-extension://' + id + '/popup.html');
   await popup.waitForFunction(() => !document.getElementById('start').disabled);
+  await popup.locator('#globalListening:enabled').waitFor();
+  assert.equal(await popup.isChecked('#globalListening'), false);
   assert.equal(await popup.isChecked('#share'), false);
   assert.equal(await popup.locator('#seconds').inputValue(), '30');
   await popup.selectOption('#seconds', '300');
@@ -148,7 +282,10 @@ try {
     await popup.check('#manual');
   }
   assert.equal(await popup.isVisible('#key'), true);
+  assert.ok((await popup.locator('body').boundingBox()).height <= 600);
   console.log('Companion requires opt-in, manual pairing available.');
+  await popup.uncheck('#share');
+  await testGlobalListening(context, popup, source);
 } finally {
   await context.close();
   server.close();

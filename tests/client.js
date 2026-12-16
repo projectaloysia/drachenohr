@@ -12,7 +12,7 @@ export function connect(...args) {
 }
 
 export async function connectWithEnv(env, ...args) {
-  const client = new Client({ name: 'drachenohr-probe', version: '0.2.1' });
+  const client = new Client({ name: 'drachenohr-probe', version: '0.3.0' });
   const server = fileURLToPath(new URL('../src/server.js', import.meta.url));
   await client.connect(new StdioClientTransport({
     command: process.execPath, args: [server, ...args], env,

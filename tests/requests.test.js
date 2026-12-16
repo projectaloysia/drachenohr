@@ -20,10 +20,11 @@ const dialog = { id: 'self', documentId: 'view-1', url: 'chrome-extension://self
   tab: { windowId: 88 } };
 function fixture(t) {
   const storage = {};
+  const local = { key: 'never expose this to a chat page' };
   const delivered = [];
-  const state = { now: Date.now(), session: { id: 'source1', tabTitle: 'Demo' }, delivered, storage };
+  const state = { now: Date.now(), session: { id: 'source1', tabTitle: 'Demo' }, delivered, storage, local };
   const api = {
-    storage: { session: {
+    storage: { local: { get: async () => local }, session: {
       get: async () => storage,
       set: async patch => Object.assign(storage,patch),
       remove: async key => delete storage[key]
@@ -36,8 +37,12 @@ function fixture(t) {
     tabs: { sendMessage: async (tabId, msg, options) => {
       assert.equal(tabId, 10);
       assert.equal(options.documentId, sender.documentId);
+      if (msg.type === 'ping') await state.onPing?.();
       if (msg.type === 'ping' && state.navigated) return { error: 'changed' };
-      if (msg.type === 'deliver') delivered.push(msg);
+      if (msg.type === 'deliver') {
+        delivered.push(msg);
+        await state.onDeliver?.();
+      }
       return {ok:true};
     } }
   };
@@ -48,6 +53,10 @@ function fixture(t) {
     return state.api.open(m, s);
   };
   state.confirm = (type, extra = {}, from = dialog) => state.api.dialog({ id: state.id, type, ...extra }, from);
+  state.setGlobal = enabled => {
+    local.globalListening = enabled;
+    return state.api.settingsChanged();
+  };
   t.after(() => state.api.windowClosed(88));
   return state;
 }
@@ -58,6 +67,137 @@ test('only top-level ChatGPT can propose a request, manual clicks require an act
   for (const patch of [{ id:'other' }, {frameId:2}, {documentId:''}, {tab:null},
     { url:'https://chatgpt.com.evil.example/c/one' }, {url:'https://chatgpt.com/c/two'}])
     assert.ok(!trustedRequest(request, {...sender,...patch},'self'));
+});
+
+test('after the first send, validate both origins and the live conversation path', () => {
+  const moved = { ...sender, url: 'https://chatgpt.com/', tab: { ...sender.tab, url: sender.url } };
+  assert.equal(trustedRequest(request, moved, 'self'), true);
+  assert.equal(trustedRequest({ ...request, route: '/' }, moved, 'self'), false);
+  assert.equal(trustedRequest(request, { ...moved, url: 'https://other.invalid/' }, 'self'), false);
+  for (const url of ['https://other.invalid/c/one', 'https://chatgpt.com/c/two', 'bad']) {
+    assert.equal(trustedRequest(request, { ...sender, tab: { ...sender.tab, url } }, 'self'), false);
+  }
+  for (const route of ['/share/snapshot', '/settings']) {
+    const tab = { ...sender.tab, url: 'https://chatgpt.com' + route };
+    assert.equal(trustedRequest({ ...request, route }, { ...sender, tab }, 'self'), false);
+  }
+});
+
+test('settings expose only a strict boolean to top-frame ChatGPT documents, even in background tabs', async t => {
+  const f = fixture(t);
+  const message = { type: 'settings', globalListening: true };
+  const background = { ...sender, origin: 'https://chatgpt.com', tab: { id: 10, active: false } };
+  assert.deepEqual(await f.api.open(message, background), { globalListening: false });
+  assert.equal(f.local.globalListening, undefined);
+  f.local.globalListening = 'true';
+  assert.deepEqual(await f.api.open(message, sender), { globalListening: false });
+  await f.setGlobal(true);
+  assert.deepEqual(await f.api.open({ ...message, globalListening: false }, background), { globalListening: true });
+  assert.equal(f.local.globalListening, true);
+  assert.equal(f.id, undefined);
+  await assert.rejects(f.api.open(message));
+  for (const patch of [{ id: 'other' }, { id: undefined }, { frameId: 1 }, { documentId: '' },
+    { tab: null }, { tab: { id: -1 } }, { url: 'https://chatgpt.com.evil.example/' },
+    { url: 'http://chatgpt.com/' }, { origin: 'null' }, { url: 'blob:https://chatgpt.com/uuid' }]) {
+    await assert.rejects(f.api.open(message, { ...sender, ...patch }));
+  }
+});
+
+test('global mode requires a new confirmation for every cached or freshly selected clip', async t => {
+  const f = fixture(t);
+  await f.ask();
+  await f.confirm('init');
+  await f.confirm('accept', { remember: true });
+  const grant = f.storage.webGrant;
+  await f.setGlobal(true);
+  assert.ok(!f.storage.webGrant);
+  // Even a stale grant left in session storage cannot override the local setting.
+  f.storage.webGrant = grant;
+  assert.equal(await f.api.activeGrant(f.session.id), null);
+  await f.ask(sender, { ...request, globalListening: false });
+  assert.ok(f.id);
+  assert.equal(f.delivered.length, 1);
+  assert.equal((await f.confirm('init')).canRemember, false);
+  await f.confirm('reject');
+  await f.api.revoke();
+  for (const reason of ['manual', 'assistant', 'assistant']) {
+    const before = f.delivered.length;
+    await f.ask(sender, { ...request, reason, globalListening: false });
+    const init = await f.confirm('init');
+    assert.equal(init.globalListening, true);
+    assert.equal(init.canRemember, false);
+    assert.equal(!!init.clip, !!f.session);
+    assert.equal(f.delivered.length, before);
+    await f.confirm('accept', { remember: true, clip });
+    assert.equal(f.delivered.length, before + 1);
+    assert.ok(!f.storage.webGrant);
+    if (reason === 'assistant') f.session = null;
+  }
+});
+
+test('changing modes cancels web requests in either direction but leaves local preview open', async t => {
+  const f = fixture(t);
+  for (const enabled of [true, false]) {
+    f.closed = false;
+    await f.ask();
+    const init = await f.confirm('init');
+    assert.equal(init.globalListening, !enabled);
+    await f.setGlobal(enabled);
+    assert.ok(f.closed);
+    await assert.rejects(f.confirm('accept', { remember: true }));
+  }
+  assert.equal(f.delivered.length, 0);
+  f.closed = false;
+  await f.api.open({});
+  assert.equal((await f.confirm('init')).local, true);
+  await f.setGlobal(true);
+  assert.equal(f.closed, false);
+  assert.deepEqual(await f.confirm('alive'), { ok: true });
+  await assert.rejects(f.confirm('accept'));
+  await f.confirm('reject');
+});
+
+test('a settings change during delivery cannot reuse or recreate a continuous grant', async t => {
+  for (const mode of ['rapid toggles', 'storage changed before notification', 'during upload']) {
+    const f = fixture(t);
+    await f.ask();
+    await f.confirm('init');
+    if (mode === 'during upload') {
+      f.onDeliver = () => f.setGlobal(true);
+      await f.confirm('accept', { remember: true });
+    } else {
+      await f.confirm('accept', { remember: true });
+      f.onPing = async () => {
+        if (mode === 'rapid toggles') {
+          await f.setGlobal(true);
+          await f.setGlobal(false);
+        } else {
+          f.local.globalListening = true;
+        }
+      };
+      await assert.rejects(f.ask());
+    }
+    assert.equal(f.delivered.length, 1);
+    assert.equal(await f.api.activeGrant(f.session.id), null);
+  }
+});
+
+test('a completed global recording still honors cancellation through the final page check', async t => {
+  for (const cancel of ['window', 'revoke', 'mode', 'navigate']) {
+    const f = fixture(t);
+    await f.setGlobal(true);
+    f.session = null;
+    await f.ask();
+    await f.confirm('init');
+    f.onPing = async () => {
+      if (cancel === 'window') f.api.windowClosed(88);
+      if (cancel === 'revoke') await f.api.open({ type: 'revoke' }, sender);
+      if (cancel === 'mode') await f.setGlobal(false);
+      if (cancel === 'navigate') await f.api.invalidate(sender.tab.id);
+    };
+    await assert.rejects(f.confirm('accept', { clip }));
+    assert.equal(f.delivered.length, 0);
+  }
 });
 
 test('freeze at request time, reject page approval, deliver only once to original document', async t => {

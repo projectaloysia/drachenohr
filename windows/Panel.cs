@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.3.0.0")]
 internal sealed class DrachenohrPanel : Form
 {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -104,21 +104,22 @@ internal sealed class DrachenohrPanel : Form
                 picture.Disposed += delegate { picture.Image.Dispose(); };
             }
         } catch (Exception) { /* The panel is still useful if an icon is missing. */ }
-        Caption("龙之耳   Companion   0.2.1", 98, 15, 466, 35, 22, Paper, true);
+        Caption("龙之耳   Companion   0.3.0", 98, 15, 466, 35, 22, Paper, true);
         string status;
         try { status = File.ReadAllText(Path.Combine(Root, "codex-status.txt"), Encoding.UTF8).Trim(); }
         catch (Exception) { status = "请确认本机 Codex 已添加 drachenohr 服务。"; }
         Caption(status, 98, 49, 466, 39, 13, Muted);
         Step("01", "加载 Chrome 扩展", 98,
-             "已加载 0.2.1 可跳过。请移除旧版扩展，打开「开发者模式」。\n点击「加载已解压的扩展程序」，粘贴扩展路径并确认。");
+             "已加载 0.3.0 可跳过。请移除旧版扩展，打开「开发者模式」。\n点击「加载已解压的扩展程序」，粘贴扩展路径并确认。");
         ActionButton("打开扩展管理页", 68, 199, 164, OpenExtensions);
         ActionButton("复制扩展路径", 244, 199, 148, CopyPath);
         Step("02", "ChatGPT 网页版   ·   无需 Codex", 254,
-             "刷新对话页，点龙之耳浮钮，复制唤听指令并发给 ChatGPT。\n默认听 30 秒，最长 5 分钟。短演示请先在扩展中选 5 秒。");
+             "在扩展开启「全局唤听」，新旧对话下次输入时附上可编辑说明。\n由你发送。每次确认录音，录满加入草稿时网站可能立即上传。");
         demoButton = ActionButton("打开本地演示", 68, 355, 164, OpenDemo, true);
         ActionButton("打开 ChatGPT", 244, 355, 148, delegate {
             if (!Chrome("https://chatgpt.com/")) Say("请在 Chrome 中打开 https://chatgpt.com/ 。", true);
         });
+        Caption("演示请在扩展选 5 秒\n默认 30 秒，最长 5 分钟", 404, 351, 164, 46, 13, Muted);
         Step("03", "本机 MCP   ·   可选", 410,
              "新开一个客户端会话。在视频标签页点击扩展，允许 MCP 读取并\n开始采集。首次使用请允许本地通信，自动连接无需配对码。");
         Caption("播放满所选时长后，请助手「调用 hear_latest，描述听到的声音」。\n仅在选择了「手动配对」时才需要复制配对码。", 68, 505, 498, 46, 14, Muted);

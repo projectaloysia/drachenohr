@@ -1,10 +1,11 @@
 # PowerShell 7 smoke test. Never run the installation entry point or touch HKCU.
 [CmdletBinding()]
-param([string]$Installer = '.local\v021\release\Drachenohr-Companion-0.2.1-windows-x64.exe')
+param([string]$Installer = '.local\v030\release\Drachenohr-Companion-0.3.0-windows-x64.exe')
 $ErrorActionPreference = 'Stop'
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Get-Item -LiteralPath $Installer).FullName))
+if ($assembly.GetName().Version -ne [version]'0.3.0.0') {throw 'Installer version mismatch'}
 $unpack = $assembly.GetType('Setup').GetMethod('Unpack',[Reflection.BindingFlags]'NonPublic,Static')
-$dir = Join-Path (Get-Location).ProviderPath ('.local\v021\测试 ' + [guid]::NewGuid().ToString('N').Substring(0,8))
+$dir = Join-Path (Get-Location).ProviderPath ('.local\v030\测试 ' + [guid]::NewGuid().ToString('N').Substring(0,8))
 [string]$browser = Join-Path $dir 'Browser'
 [string]$companion = Join-Path $dir 'Companion'
 [IO.Directory]::CreateDirectory($dir) | Out-Null
@@ -21,6 +22,10 @@ foreach($file in $files) {
         throw "Extension file mismatch $file"
     }
 }
+$popup = Get-Content -Raw -LiteralPath "$browser\extension\popup.html"
+if ($popup -notmatch '<input\b[^>]*id="globalListening"[^>]*>' -or $Matches[0] -match '\bchecked\b') {
+    throw 'Expected the global listening switch to start unchecked.'
+}
 $hostManifest = Get-Content -Raw -LiteralPath "$companion\native-host.json" | ConvertFrom-Json
 if ($hostManifest.name -cne 'org.drachenohr.companion' -or $hostManifest.type -cne 'stdio' -or
     $hostManifest.allowed_origins.Count -ne 1 -or $hostManifest.allowed_origins[0] -cne 'chrome-extension://dmmeobmmkhkmmjmjknooaomabkdlhjio/' -or
@@ -32,28 +37,32 @@ try {
 } finally { Pop-Location }
 $marker010 = 'F935CEB43825D830B92B7964A4BC0C8E40A5B07B93113F7EFF5E3B1B6CA3092C'
 $marker020 = '5031408DB32FD162C316848EC2D85873E14F8AFFCDC2BF18D06BB610A2271851'
+$marker021 = '6A0A77D550B10E0D627C98E3C2C7C5A2D757EC5C423023C1A1BECDC7A16AB96A'
+$markers = @{'0.1.0'=$marker010; '0.2.0'=$marker020; '0.2.1'=$marker021}
 # Test the registration migration predicate using paths inside the temporary
 # directory. No RegistryKey is opened by this test.
 $upgrade = $assembly.GetType('ChromeHost').GetMethod('CanUpgrade',[Reflection.BindingFlags]'NonPublic,Static')
-[string]$oldHost = Join-Path $dir 'Drachenohr-0.2.0'
-[IO.Directory]::CreateDirectory($oldHost) | Out-Null
-[string]$oldManifest = "$oldHost\native-host.json"
-Copy-Item -LiteralPath "$companion\native-host.json" -Destination $oldManifest
-if ($upgrade.Invoke($null,@($oldManifest,$companion))) {throw 'Accepted unmarked host'}
-[IO.File]::WriteAllText("$oldHost\.installed-0.2.0",$marker010)
-if ($upgrade.Invoke($null,@($oldManifest,$companion))) {throw 'Accepted wrong host marker'}
-[IO.File]::WriteAllText("$oldHost\.installed-0.2.0",$marker020)
-if (!$upgrade.Invoke($null,@($oldManifest,$companion))) {throw 'Did not recognize stock 0.2.0 registration'}
-if ($upgrade.Invoke($null,@("$dir\foreign\native-host.json",$companion))) {throw 'Accepted unrelated host'}
-[IO.File]::AppendAllText($oldManifest,' ')
-if ($upgrade.Invoke($null,@($oldManifest,$companion))) {throw 'Accepted customized host manifest'}
-Write-Output '0.2.0 host migration checks passed without accessing HKCU.'
+foreach ($version in '0.2.0','0.2.1') {
+    [string]$oldHost = Join-Path $dir "Drachenohr-$version"
+    [IO.Directory]::CreateDirectory($oldHost) | Out-Null
+    [string]$oldManifest = "$oldHost\native-host.json"
+    Copy-Item -LiteralPath "$companion\native-host.json" -Destination $oldManifest
+    if ($upgrade.Invoke($null,@($oldManifest,$companion))) {throw 'Accepted unmarked host'}
+    [IO.File]::WriteAllText("$oldHost\.installed-$version",$marker010)
+    if ($upgrade.Invoke($null,@($oldManifest,$companion))) {throw 'Accepted wrong host marker'}
+    [IO.File]::WriteAllText("$oldHost\.installed-$version",$markers[$version])
+    if (!$upgrade.Invoke($null,@($oldManifest,$companion))) {throw "Did not recognize stock $version registration"}
+    if ($upgrade.Invoke($null,@("$dir\foreign\native-host.json",$companion))) {throw 'Accepted unrelated host'}
+    [IO.File]::AppendAllText($oldManifest,' ')
+    if ($upgrade.Invoke($null,@($oldManifest,$companion))) {throw 'Accepted customized host manifest'}
+}
+Write-Output '0.2.0 and 0.2.1 host migration checks passed without accessing HKCU.'
 $cli = Get-Command codex.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
 $save = @{}
 foreach($name in 'USERPROFILE','HOME','LOCALAPPDATA','APPDATA','PATH','CODEX_HOME','TEMP','TMP') {
     $save[$name] = [Environment]::GetEnvironmentVariable($name)
 }
-$profileDir = Join-Path $dir 'profile'
+$profileDir = Join-Path $dir 'profile #1'
 function Assert-CompanionExit([int]$expected) {
     & "$companion\node.exe" "$companion\configure.cjs" @args
     if ($LASTEXITCODE -ne $expected) { throw "Expected configure exit $expected but got $LASTEXITCODE" }
@@ -78,9 +87,9 @@ try {
         $hash=(Get-FileHash -LiteralPath $config).Hash
         Assert-CompanionExit 0
         if ((Get-FileHash -LiteralPath $config).Hash -ne $hash) {throw 'Changed existing registration'}
-        foreach ($version in '0.1.0','0.2.0') {
-            $legacy = if ($version -eq '0.1.0') { "$profileDir\Programs\Drachenohr" } else { "$profileDir\Programs\Drachenohr-0.2.0" }
-            $marker = if ($version -eq '0.1.0') { $marker010 } else { $marker020 }
+        foreach ($version in '0.1.0','0.2.0','0.2.1') {
+            $legacy = if ($version -eq '0.1.0') { "$profileDir\Programs\Drachenohr" } else { "$profileDir\Programs\Drachenohr-$version" }
+            $marker = $markers[$version]
             [IO.Directory]::CreateDirectory($legacy) | Out-Null
             & $cli mcp add drachenohr -- "$legacy\node.exe" "$legacy\src\server.js"
             if ($LASTEXITCODE) {throw 'Cannot prepare legacy registration.'}
@@ -89,7 +98,7 @@ try {
             Assert-CompanionExit 3
             [IO.File]::WriteAllText("$legacy\.installed-$version",$marker)
             $default = [IO.File]::ReadAllBytes($config)
-            foreach ($extra in 'enabled = false','tool_timeout_sec = 37') {
+            foreach ($extra in 'enabled = false','tool_timeout_sec = 37',"[mcp_servers.drachenohr.env]`nEXAMPLE = 'custom'") {
                 Add-Content -LiteralPath $config -Value $extra
                 $hash=(Get-FileHash -LiteralPath $config).Hash
                 Assert-CompanionExit 3
@@ -99,13 +108,39 @@ try {
             Assert-CompanionExit 0
             $latest = & $cli mcp get drachenohr --json | ConvertFrom-Json
             if ($latest.transport.command -ne "$companion\node.exe" -or $latest.transport.args[0] -ne "$companion\src\server.js") {throw "Migration failed from $version."}
+            # Command uses a literal path with a '#' and args uses a quoted path.
+            # Preserve inline, standalone and trailing comments and another table.
+            $oldArg = ConvertTo-Json -InputObject "$legacy\src\server.js" -Compress
+            $newArg = ConvertTo-Json -InputObject "$companion\src\server.js" -Compress
+            $commented = @(
+                '# Begin custom Codex section'
+                '[mcp_servers.drachenohr]  # 保持可读'
+                ''
+                "command = '$legacy\node.exe'  # executable"
+                '# Arbitrary comment before args'
+                "args = [$oldArg] # run"
+                ''
+                '# End custom Codex section'
+                ''
+                '[mcp_servers.another]'
+                "command = 'node' # unrelated"
+            ) -join [Environment]::NewLine
+            $expected = $commented.Replace("$legacy\node.exe","$companion\node.exe").Replace($oldArg,$newArg)
+            [IO.File]::WriteAllText($config,$commented)
+            Assert-CompanionExit 0
+            if ([IO.File]::ReadAllText($config) -cne $expected) {throw "Lost comments or unrelated data during migration from $version."}
+            [IO.File]::WriteAllText($config,$commented.Replace('# End custom Codex section','enabled = false'))
+            $hash=(Get-FileHash -LiteralPath $config).Hash
+            Assert-CompanionExit 3
+            if ((Get-FileHash -LiteralPath $config).Hash -ne $hash) {throw 'Changed customization after comments.'}
+            [IO.File]::WriteAllBytes($config,$default)
         }
         & $cli mcp add drachenohr -- node "$profileDir\custom.js"
         if ($LASTEXITCODE) {throw 'Cannot prepare custom registration.'}
         $hash=(Get-FileHash -LiteralPath $config).Hash
         Assert-CompanionExit 3
         if ((Get-FileHash -LiteralPath $config).Hash -ne $hash) {throw 'Changed customized configuration'}
-        Write-Output 'Isolated Codex registration, repeat, 0.1.0 and 0.2.0 migration, disabled and custom settings passed.'
+        Write-Output 'Isolated registration, repeat, migration from 0.1.0, 0.2.0 and 0.2.1, comments, disabled and custom settings passed.'
     } else {Write-Output 'Codex CLI unavailable. Skipped CLI tests.'}
 } finally {
     foreach($entry in $save.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key,$entry.Value) }

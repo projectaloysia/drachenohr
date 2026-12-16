@@ -29,6 +29,7 @@ function mock() {
     id,
     onMessage: { addListener: callback => { listener = callback; } },
     sendMessage: async msg => {
+      if (msg.type === 'settings') return { globalListening: window.globalOn === true };
       calls.push(msg);
       if (window.denied) return { error: '已拒绝本次请求' };
       if (msg.type === 'request' && window.earlyDelivery) window.earlyResult = receive(earlyDelivery);
@@ -266,6 +267,98 @@ try {
     document.querySelector('#prompt-textarea').remove();
   });
   assert.equal(await page.locator('#drachenohr-chat').isVisible(), false);
+
+  // Global listening is an explicit extension setting, never a value read
+  // from the site. Enable it while an old conversation is already open.
+  await page.goto('https://chatgpt.com/c/old');
+  await page.evaluate(mock);
+  await page.addScriptTag({ content: script });
+  const settings = { type: 'settings', globalListening: true };
+  assert.equal(await receive(settings, { id: 'other' }), undefined);
+  assert.equal(await receive(settings, { id: 'mock-extension', tab: { id: 1 } }), undefined);
+  await input.fill('已有草稿');
+  assert.equal(await input.innerText(), '已有草稿');
+  await receive(settings);
+  assert.equal(await input.innerText(), '已有草稿');
+  await input.press('End');
+  await page.keyboard.insertText('，请听一听');
+  const draft = await input.innerText();
+  assert.equal(draft.split(marker).length, 2);
+  assert.ok(draft.includes('已有草稿，请听一听'));
+  assert.equal(await count(), 0);
+  assert.equal(await page.evaluate(() => sent), 0);
+  await input.press('Enter');
+  await replyWith(marker);
+  await page.waitForFunction(() => calls.some(c => c.type === 'request'));
+  assert.equal(await page.evaluate(() => calls.filter(c => c.type === 'request').length), 1);
+  await input.fill('继续');
+  assert.equal(await input.innerText(), '继续');
+
+  // Switching away and back should respect the already sent instructions.
+  async function navigate(path, prior = '') {
+    await page.evaluate(([path, prior]) => {
+      document.querySelector('main').replaceChildren();
+      document.querySelector('#prompt-textarea').replaceChildren();
+      history.pushState({}, '', path);
+      if (prior) write('user', prior);
+    }, [path, prior]);
+  }
+  await navigate('/c/two', '请看这段视频');
+  await input.fill('在吗');
+  assert.ok((await input.innerText()).includes(marker));
+  await page.evaluate(() => {
+    // Rich text editors can replace inserted nodes with fresh copies.
+    const p = document.querySelector('#prompt-textarea > p:last-child');
+    p.replaceWith(p.cloneNode(true));
+  });
+  await receive({ ...settings, globalListening: false });
+  assert.equal(await input.innerText(), '在吗');
+  await receive(settings);
+  await navigate('/c/old', draft);
+  await input.fill('下一段');
+  assert.equal(await input.innerText(), '下一段');
+  await navigate('/g/g-test/c/previous', '龙之耳。请单独写 ' + marker);
+  await input.fill('已经启用');
+  assert.equal(await input.innerText(), '已经启用');
+  await navigate('/g/g-test/project');
+  await input.fill('请听这个项目中的视频');
+  assert.ok((await input.innerText()).includes(marker));
+  await input.press('Enter');
+  await page.evaluate(() => history.pushState({}, '', '/g/g-test/c/project-chat'));
+  await input.fill('接下来');
+  assert.equal(await input.innerText(), '接下来');
+  await navigate('/');
+  await input.fill('首条');
+  assert.ok((await input.innerText()).includes(marker));
+  await input.fill('我选择删除说明');
+  await page.keyboard.insertText('。');
+  assert.equal(await input.innerText(), '我选择删除说明。');
+  await navigate('/c/edited');
+  await input.fill('测试');
+  await input.locator('p').evaluate(p => { p.textContent = '保留我的修改'; });
+  await receive({ ...settings, globalListening: false });
+  assert.ok((await input.innerText()).includes('保留我的修改'));
+  await navigate('/c/off');
+  await input.fill('保持原样');
+  assert.equal(await input.innerText(), '保持原样');
+
+  // Plain textareas must preserve selection and avoid a second insertion.
+  await page.evaluate(() => {
+    const area = document.createElement('textarea');
+    area.id = 'prompt-textarea';
+    document.querySelector('#prompt-textarea').replaceWith(area);
+  });
+  await receive(settings);
+  await input.click();
+  await page.keyboard.type('abc');
+  assert.ok((await input.inputValue()).startsWith('abc\n\n'));
+  assert.equal((await input.inputValue()).split(marker).length, 2);
+  assert.equal(await input.evaluate(el => el.selectionStart), 3);
+  await receive({ ...settings, globalListening: false });
+  assert.equal(await input.inputValue(), 'abc');
+  assert.equal(await page.evaluate(() => sent), 0);
+  assert.equal(await page.evaluate(() => copied), '');
+  assert.equal(await page.evaluate(() => attachments.length), 0);
   assert.deepEqual(errors, []);
   console.log('Chat fixture passed: opt-in, marker, deduplication, authorization, navigation and 5–300 s WAV drafts.');
 } finally {

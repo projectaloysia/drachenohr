@@ -8,8 +8,10 @@
   const prompt = '我在当前对话启用了龙之耳。需要听其他标签页的声音时，请另起一行单独写 ' +
     marker + '，不要加引号、标点或代码块，然后等我选择时长并发来录音。收到录音后再分析，' +
     '如果无法听音请如实说明。无需听音时请不要复述这个标记。';
+  const instruction = '（龙之耳已开启。仅在需要听其他标签页的声音时，另起一行单独输出 ' +
+    marker + '，不要用引号、标点或代码块，等我发来录音后再分析。其他时候请勿复述标记。）';
   const editorSelector = '#prompt-textarea, [data-testid="composer-text-input"][contenteditable="true"]';
-  const chatPath = path => /^\/(?:c\/[^/]+|g\/[^/]+(?:\/c\/[^/]+)?)?\/?$/.test(path);
+  const chatPath = path => /^\/(?:c\/[^/]+|g\/[^/]+(?:\/(?:c\/[^/]+|project))?)?\/?$/.test(path);
   const visible = element => element?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
     element.getClientRects().length > 0;
   const editor = () => [...document.querySelectorAll(editorSelector)].find(visible);
@@ -100,14 +102,20 @@
   enable.setAttribute('role', 'switch');
   enable.setAttribute('aria-label', '本对话唤听');
   enable.setAttribute('aria-checked', 'false');
-  add(panel, 'p', '复制指令发给 ChatGPT。切回视频页后，新回复也可弹窗请求听音。关闭唤听会撤销持续授权。');
-  button(panel, '复制唤听指令', copy, 'copy');
+  const explanation = add(panel, 'p');
+  function explain() {
+    explanation.textContent = !globalListening
+      ? '在 Chrome 工具栏点击龙之耳，开启「全局唤听」，新老对话都能自动带上说明。也可只为本对话复制指令。'
+      : !armed ? '本对话已暂停唤听。新对话仍会自动开启。'
+      : '全局唤听已开启。输入时会自动补充说明，已发过的对话会跳过。确认录音后，录满自动加入草稿。';
+  }
+  const copyButton = button(panel, '复制唤听指令', copy, 'copy');
   const fallback = add(panel, 'textarea');
   fallback.setAttribute('aria-label', '唤听指令');
   fallback.readOnly = fallback.hidden = true;
   button(panel, '选择时长并听音', () => request('manual'), 'listen');
   add(panel, 'small', '只尝试添加附件，消息由你发送。');
-  button(panel, '撤销持续授权', revoke, 'revoke');
+  const revokeButton = button(panel, '撤销持续授权', revoke, 'revoke');
   const toast = add(root, 'div', '', 'toast');
   toast.setAttribute('role', 'status');
   toast.hidden = true;
@@ -120,6 +128,7 @@
     toastTimer = setTimeout(() => { toast.hidden = true; }, 7000);
   }
   function toggle(open) {
+    if (open) explain();
     panel.hidden = !open;
     launcher.setAttribute('aria-expanded', String(open));
     if (!open) fallback.hidden = true;
@@ -150,6 +159,13 @@
   }
 
   let route = location.pathname;
+  let globalListening = false;
+  let settingsRead = 0;
+  let waitingForSettings = true;
+  let earlyInput;
+  let drafting = null;
+  let offered = false;
+  let composing = false;
   let armed = false;
   let turn;
   let pending;
@@ -157,13 +173,118 @@
   let sending = false;
   let lastRequest = 0;
   const observer = new MutationObserver(schedule);
+
+  // Only check mounted user messages once per conversation on the first edit.
+  // No transcript or conversation identifier is stored on disk or sent to the worker.
+  function hasInstruction() {
+    for (const row of document.querySelectorAll('[data-message-author-role="user"]')) {
+      const text = row.textContent;
+      if (text.includes(marker) && /龙之耳|drachenohr/i.test(text.replaceAll(marker, ''))) return true;
+    }
+    return false;
+  }
+  function setValue(input, value) {
+    const { selectionStart, selectionEnd, selectionDirection } = input;
+    // Use the native setter so a controlled textarea observes an input change.
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, value);
+    input.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+  }
+  const notifyEdit = (input, inputType) => input.dispatchEvent(new InputEvent('input', {
+    bubbles: true, inputType
+  }));
+  // Undo only our own intact paragraph. If the user edited it, leave it alone.
+  function withdraw(onlyIfEmpty = false) {
+    if (!drafting) return;
+    const { input, paragraph } = drafting;
+    if (!input.isConnected) { drafting = null; return; }
+    if (paragraph) {
+      // Rich-text editors may redraw the paragraph when committing the edit.
+      const block = paragraph.parentNode === input ? paragraph : input.lastElementChild;
+      if (block?.localName !== 'p' || block.childElementCount || block.textContent !== instruction) return;
+      if (onlyIfEmpty && input.textContent.trim() !== instruction) return;
+      block.remove();
+    } else {
+      if (!input.value.endsWith('\n\n' + instruction)) return;
+      const value = input.value.slice(0, -instruction.length - 2);
+      if (onlyIfEmpty && value.trim()) return;
+      setValue(input, value);
+    }
+    drafting = null;
+    offered = false;
+    notifyEdit(input, 'deleteContentBackward');
+  }
+  function prepare(input) {
+    if (!globalListening || !armed || composing || !runtime.id || input !== editor() ||
+        !chatPath(route) || input.matches(':disabled, [readonly], [aria-disabled="true"]')) return;
+    const plain = input instanceof HTMLTextAreaElement;
+    if (!plain && !input.isContentEditable) return;
+    const text = plain ? input.value : input.textContent;
+    if (offered) {
+      // An edited or deleted instruction must not reappear on the next key.
+      withdraw(true);
+      return;
+    }
+    if (!text.trim()) return;
+    offered = true;
+    if (text.includes(marker) || hasInstruction()) return;
+    let paragraph;
+    if (plain) {
+      if (input.maxLength >= 0 && text.length + 2 + instruction.length > input.maxLength) {
+        return say('输入框长度不足，未加入唤听说明。可从龙之耳浮钮复制指令。');
+      }
+      setValue(input, text + '\n\n' + instruction);
+    } else {
+      // Keep the user's nodes, formatting and caret in place. The editor's
+      // DOM observer can import the appended paragraph as a regular edit.
+      paragraph = document.createElement('p');
+      paragraph.textContent = instruction;
+      input.append(paragraph);
+    }
+    drafting = { input, paragraph };
+    notifyEdit(input, 'insertText');
+    say('已自动补充唤听说明，可编辑或删除。录音仍需你确认。');
+  }
+  function onEdit(e) {
+    if (!e.isTrusted || !e.target.matches?.(editorSelector)) return;
+    navigate();
+    if (!waitingForSettings && (!globalListening || !armed)) return;
+    if (e.type === 'compositionstart') { composing = true; return; }
+    if (e.type === 'compositionend') composing = false;
+    if (e.isComposing || composing || e.inputType === 'historyUndo' || e.inputType === 'historyRedo') return;
+    const input = e.target;
+    if (waitingForSettings) earlyInput = input;
+    else queueMicrotask(() => prepare(input));
+  }
+  for (const event of ['input', 'compositionstart', 'compositionend']) {
+    document.addEventListener(event, onEdit, true);
+  }
+  function settings(value) {
+    waitingForSettings = false;
+    const input = earlyInput;
+    earlyInput = null;
+    if (typeof value !== 'boolean' || value === globalListening) return;
+    globalListening = value;
+    pending = null;
+    revokeButton.hidden = value;
+    copyButton.hidden = value;
+    fallback.hidden = true;
+    arm(value);
+    if (input && value) prepare(input);
+  }
+  function readSettings() {
+    const read = ++settingsRead;
+    waitingForSettings = true;
+    runtime.sendMessage({ target: 'web', type: 'settings' }).then(result => {
+      if (read === settingsRead) settings(result?.globalListening);
+    }).catch(() => { if (read === settingsRead) settings(false); });
+  }
   async function revoke() {
     toggle(false);
     pending = null;
     try {
       const result = await runtime.sendMessage({ target: 'web', type: 'revoke', route });
       if (!result?.ok) throw new Error();
-      say('已撤销本对话的持续授权。');
+      say(globalListening ? '本对话已暂停唤听。' : '已撤销本对话的持续授权。');
     } catch { say('未能确认撤销，请到扩展中停止采集。'); }
   }
   function endTurn() {
@@ -174,6 +295,7 @@
   }
   function arm(on) {
     armed = on;
+    if (!on) withdraw();
     endTurn();
     for (const event of ['keydown', 'click', 'submit']) {
       if (on) document.addEventListener(event, beginTurn, true);
@@ -181,21 +303,28 @@
     }
     enable.setAttribute('aria-checked', String(on));
     launcher.classList.toggle('armed', on);
+    explain();
   }
   function navigate() {
     const next = location.pathname;
     if (route === next) return;
     // New chats acquire their conversation id after the first send.
-    const opening = turn && !/\/c\//.test(route) && next.startsWith(route.replace(/\/$/, '') + '/c/') &&
+    const base = route.replace(/\/$/, '').replace(/\/project$/, '');
+    const opening = turn && !/\/c\//.test(route) && next.startsWith(base + '/c/') &&
       Date.now() - turn.started < 15000;
     if (!opening && runtime.id)
       runtime.sendMessage({ target: 'web', type: 'revoke', route }).catch(() => {});
+    if (!opening) withdraw();
+    drafting = null;
+    earlyInput = null;
+    composing = false;
+    if (!opening) offered = false;
     route = next;
     refresh();
     pending = null;
     toast.hidden = true;
     if (!opening) {
-      arm(false);
+      arm(globalListening);
       toggle(false);
     }
   }
@@ -217,6 +346,12 @@
     pending = null;
     arm(false);
     if (runtime.id) runtime.sendMessage({ target: 'web', type: 'revoke', route }).catch(() => {});
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && runtime.id) {
+      if (globalListening) settings(false);
+      readSettings();
+    }
   });
   async function request(reason) {
     navigate();
@@ -354,6 +489,11 @@
   runtime.onMessage.addListener((message, sender, reply) => {
     if (!runtime.id || sender.id !== runtime.id || sender.tab || message?.target !== 'chat') return;
     navigate();
+    if (message.type === 'settings') {
+      settingsRead++;
+      settings(message.globalListening);
+      return reply({ ok: true });
+    }
     if (message.route !== route || !chatPath(route)) return reply({ error: '对话已切换，请重新请求。' });
     if (message.type === 'ping') return reply({ ok: true });
     if (message.type === 'notice') {
@@ -372,4 +512,5 @@
       reply({ error: error.message });
     }
   });
+  readSettings();
 })();

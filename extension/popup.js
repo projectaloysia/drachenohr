@@ -1,6 +1,46 @@
 import { durationLabel, initDuration } from './duration.js';
 
 const $ = id => document.getElementById(id);
+
+// A persistent webpage preference, separate from per-capture permissions.
+async function initGlobalListening() {
+  const local = chrome.storage?.local;
+  if (!local) return;
+  const toggle = $('globalListening');
+  const error = $('global-error');
+  let saved;
+  function sync(value) {
+    saved = value === true;
+    toggle.checked = saved;
+  }
+  chrome.storage.onChanged?.addListener((changes, area) => {
+    if (area === 'local' && changes.globalListening) sync(changes.globalListening.newValue);
+  });
+  try {
+    const { globalListening } = await local.get('globalListening');
+    if (saved === undefined) sync(globalListening);
+    toggle.disabled = false;
+  } catch {
+    error.textContent = '无法读取唤听设置，请重新打开扩展。';
+    error.hidden = false;
+    return;
+  }
+  toggle.addEventListener('change', async () => {
+    toggle.disabled = true;
+    error.hidden = true;
+    try {
+      await local.set({ globalListening: toggle.checked });
+    } catch {
+      toggle.checked = saved;
+      error.textContent = '唤听设置未保存，请重试。';
+      error.hidden = false;
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+}
+initGlobalListening();
+
 const duration = $('seconds');
 initDuration(duration);
 duration.onchange = () => setLimit(Number(duration.value));

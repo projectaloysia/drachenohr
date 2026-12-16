@@ -15,6 +15,16 @@
   </header>
 
   <main>
+    <section class="listening" aria-label="ChatGPT 网页">
+      <label class="row" for="globalListening">
+        全局唤听 <span>ChatGPT 网页</span>
+        <input type="checkbox" role="switch" id="globalListening" disabled
+          aria-label="全局唤听" aria-describedby="global-hint">
+      </label>
+      <p id="global-hint">在新老对话自动补充可编辑的唤听说明。确认录音后，录满自动加入草稿，网站可能立即上传。消息由你发送。</p>
+      <p id="global-error" role="alert" hidden></p>
+    </section>
+
     <section class="monitor" aria-label="采集状态">
       <div class="row">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20M6 6.5h2"/></svg>
@@ -29,12 +39,12 @@
 
     <form id="settings">
       <label class="row length">缓存时长<select id="seconds"></select></label>
-      <p id="web-hint">在视频页开启缓存，可回听最近一段声音。也可从 ChatGPT 网页发起一次录音。</p>
+      <p id="web-hint">可在视频页缓存，也可从 ChatGPT 网页单次录音。</p>
       <label class="row permission">
         <input type="checkbox" id="share" aria-describedby="privacy" aria-controls="pairing">
         允许 MCP 客户端读取本次音频
       </label>
-      <p id="privacy">可选桌面功能。允许后，客户端可反复读取并可能发送给远程模型。</p>
+      <p id="privacy">桌面客户端可多次读取，并可能转发给远程模型。</p>
 
       <div id="pairing" hidden>
         <label class="row permission" id="mode">

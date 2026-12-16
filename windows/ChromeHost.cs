@@ -3,25 +3,32 @@ using System.IO;
 using System.Security.Cryptography;
 using Microsoft.Win32;
 
-// Only the installer may migrate the stock registration from 0.2.0. The
+// Only the installer may migrate a stock 0.2.x registration. The
 // assistant can toggle its own registration but cannot take over another.
 internal static class ChromeHost
 {
     const string HostKey = @"Software\Google\Chrome\NativeMessagingHosts\org.drachenohr.companion";
-    // SHA-256 of the embedded files.zip and native-host.json in the published 0.2.0 installer.
-    const string LegacyMarker = "5031408DB32FD162C316848EC2D85873E14F8AFFCDC2BF18D06BB610A2271851";
+    // SHA-256 of the embedded files.zip and the common native-host.json in both releases.
+    const string Marker020 = "5031408DB32FD162C316848EC2D85873E14F8AFFCDC2BF18D06BB610A2271851";
+    const string Marker021 = "6A0A77D550B10E0D627C98E3C2C7C5A2D757EC5C423023C1A1BECDC7A16AB96A";
     const string LegacyManifest = "9BCAEC8F5B8B4CD8BB990B8A5FA280159605EB17E0D84A88DF3BBBD9E40BCA6C";
 
     static bool CanUpgrade(string existing, string dir)
     {
-        string old = Path.Combine(Directory.GetParent(dir).FullName, "Drachenohr-0.2.0");
-        string marker = Path.Combine(old, ".installed-0.2.0");
+        string parent = Directory.GetParent(dir).FullName;
+        return MatchesRelease(existing,parent,"0.2.0",Marker020) || MatchesRelease(existing,parent,"0.2.1",Marker021);
+    }
+
+    static bool MatchesRelease(string existing, string parent, string version, string digest)
+    {
+        string old = Path.Combine(parent, "Drachenohr-" + version);
+        string marker = Path.Combine(old, ".installed-" + version);
         string manifest = Path.Combine(old, "native-host.json");
         if (!String.Equals(existing, manifest, StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(marker) || !File.Exists(manifest)) return false;
         foreach (var path in new[] { old, marker, manifest })
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return false;
-        if (new FileInfo(marker).Length != LegacyMarker.Length || File.ReadAllText(marker) != LegacyMarker) return false;
+        if (new FileInfo(marker).Length != digest.Length || File.ReadAllText(marker) != digest) return false;
         using (var hash = SHA256.Create())
         using (var file = File.OpenRead(manifest))
             return BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "") == LegacyManifest;

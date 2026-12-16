@@ -13,15 +13,15 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Drachenohr · 龙之耳 Windows 安装程序")]
 [assembly: AssemblyProduct("Drachenohr")]
-[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
 
 internal static class Setup {
     const string Title = "Drachenohr · 龙之耳";
-    const string Marker = ".installed-0.2.1";
+    const string Marker = ".installed-0.3.0";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Parent = Path.Combine(Local, "Programs");
-    static readonly string Home = Path.Combine(Parent, "Drachenohr-0.2.1");
-    static readonly string Browser = Path.Combine(Parent, "Drachenohr-Browser-0.2.1");
+    static readonly string Home = Path.Combine(Parent, "Drachenohr-0.3.0");
+    static readonly string Browser = Path.Combine(Parent, "Drachenohr-Browser-0.3.0");
     static readonly string App = Path.Combine(Home,"Drachenohr.exe");
     static readonly Encoding Utf8 = new UTF8Encoding(false);
 
@@ -102,13 +102,13 @@ internal static class Setup {
     static void Shortcut(Environment.SpecialFolder folder) {
         string dir = Environment.GetFolderPath(folder);
         if (String.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
-        string link = Path.Combine(dir,"Drachenohr Companion 0.2.1.lnk");
+        string link = Path.Combine(dir,"Drachenohr Companion 0.3.0.lnk");
         if (File.Exists(link)) return;
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic shortcut = shell.CreateShortcut(link);
         shortcut.TargetPath = App;
         shortcut.WorkingDirectory = Home;
-        shortcut.Description = "龙之耳 0.2.1 · 浏览器扩展与可选 MCP 接入";
+        shortcut.Description = "龙之耳 0.3.0 · 浏览器扩展与可选 MCP 接入";
         shortcut.IconLocation = App + ",0";
         shortcut.Save();
     }
@@ -143,7 +143,7 @@ internal static class Setup {
     static void BrowserInstructions(Form f) {
         var text = "扩展文件已就绪。请在 Chrome 地址栏输入 chrome://extensions/，\n移除旧版扩展，启用「开发者模式」，点击「加载已解压的扩展程序」。\n\n" +
                    Path.Combine(Browser,"extension") +
-                   "\n\n选择上面的目录，刷新 chatgpt.com。点龙之耳浮钮复制唤听指令，\n粘贴到当前对话并发送，也可直接请求听音。默认 30 秒，最长 5 分钟。\n\n是否复制扩展路径？";
+                   "\n\n选择上面的目录，刷新 chatgpt.com。「全局唤听」默认关闭。\n在扩展里开启后，新旧对话下次输入时会附上可编辑说明。\n由你发送，发过不重复。每次录音需确认，可选择先试听。\n录满自动加入草稿时，网站可能立即上传音频。\n\n是否复制扩展路径？";
         if (MessageBox.Show(f,text,Title,MessageBoxButtons.YesNo,MessageBoxIcon.Information) == DialogResult.Yes) {
             try { Clipboard.SetText(Path.Combine(Browser,"extension")); }
             catch (System.Runtime.InteropServices.ExternalException) { MessageBox.Show(f,"剪贴板正忙，请使用安装窗口中的路径。",Title); }
@@ -169,13 +169,13 @@ internal static class Setup {
             var head = new Panel { BackColor = dark, Bounds = new Rectangle(0,0,565,90) };
             head.Controls.Add(new PictureBox {Image= f.Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(26,18,54,54)});
             head.Controls.Add(new Label {Text=Title, ForeColor=Color.White, Font = new Font(f.Font.FontFamily,16f,FontStyle.Bold), Bounds = new Rectangle(96,15,430,40)});
-            head.Controls.Add(new Label {Text="0.2.1    /    Windows x64    /    仅当前用户", ForeColor=Color.FromArgb(121,245,204), Bounds=new Rectangle(97,53,438,28)});
+            head.Controls.Add(new Label {Text="0.3.0    /    Windows x64    /    仅当前用户", ForeColor=Color.FromArgb(121,245,204), Bounds=new Rectangle(97,53,438,28)});
             var desc = new Label {Text=detected ? "检测到 Codex。若只用 ChatGPT 网页版，可选 Browser。" : "未检测到 Codex。已选择 Browser，网页版无需桌面组件。", Bounds = new Rectangle(26,108,520,28)};
             var lite = new RadioButton {Text="Browser    浏览器扩展", Checked=!detected, Bounds = new Rectangle(28,143,510,28)};
             var liteInfo = new Label {Text="仅解压 Chrome 扩展。不会注册任何本地服务。", ForeColor=teal, Bounds = new Rectangle(47,174,490,25)};
             var full = new RadioButton {Text="Companion    扩展、桌面助手和本地 MCP 服务", Checked=detected, Bounds = new Rectangle(28,206,510,28)};
             var fullInfo = new Label {Text="注册或升级 Chrome 本地通信程序，创建本版本的快捷方式。", ForeColor=teal, Bounds = new Rectangle(47,236,490,25)};
-            var check = new CheckBox {Text="为 Codex 添加 drachenohr 服务或升级 0.1.0 / 0.2.0 默认配置", Checked=detected, Bounds = new Rectangle(49,260,490,30)};
+            var check = new CheckBox {Text="为 Codex 添加 drachenohr 服务或升级旧版默认配置", Checked=detected, Bounds = new Rectangle(49,260,490,30)};
             var dest = new TextBox {ReadOnly=true, BorderStyle=BorderStyle.FixedSingle, Bounds=new Rectangle(28,305,508,30), BackColor=Color.White};
             var status = new Label {Text="完成后需在 Chrome 手动加载扩展。", Font = new Font(f.Font.FontFamily,9f), Bounds=new Rectangle(26,345,510,30)};
             var bar = new ProgressBar { Visible=false, Style=ProgressBarStyle.Marquee,Bounds=new Rectangle(28,399,270,5)};

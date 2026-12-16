@@ -147,10 +147,27 @@ function enqueue(task) {
   queue = result.catch(() => {});
   return result;
 }
+chrome.storage.onChanged?.addListener((changes, area) => {
+  const change = changes.globalListening;
+  if (area !== 'local' || !change || (change.oldValue === true) === (change.newValue === true)) return;
+  // Cancel before queued work can finish a delivery under the previous setting.
+  const revoked = web.settingsChanged();
+  enqueue(async () => {
+    await revoked;
+    // URL filtering requires extra permissions. Only this extension's own
+    // top-frame content scripts can receive this boolean, including hidden tabs.
+    const message = { target: 'chat', type: 'settings', globalListening: change.newValue === true };
+    for (const { id } of await chrome.tabs.query({})) {
+      if (Number.isInteger(id) && id >= 0)
+        chrome.tabs.sendMessage(id, message, { frameId: 0 }).catch(() => {});
+    }
+  });
+});
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.target === 'web' || message.target === 'listen') {
+    const issued = web.generation;
     enqueue(() => message.target === 'web'
-      ? web.open(message, sender)
+      ? web.open(message, sender || {}, issued)
       : web.dialog(message, sender)).then(respond, err => respond({ error: err.message }));
     return true;
   }

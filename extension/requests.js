@@ -8,17 +8,27 @@ const lifetime = 15 * 60_000;
 const origin = 'https://chatgpt.com';
 const page = 'listen.html';
 const expired = '请求已失效。请从当前对话重新发起。';
-const canRemember = r => !!r.sessionId && !r.local && /^\/(?:g\/[^/]+\/)?c\/[^/]+\/?$/.test(r.route);
+const canRemember = r => !r.globalListening && !!r.sessionId && !r.local &&
+  /^\/(?:g\/[^/]+\/)?c\/[^/]+\/?$/.test(r.route);
 
-export function trustedRequest(m, sender, extensionId) {
-  if (!extensionId || sender.id !== extensionId || sender.frameId !== 0 ||
-      (!sender.tab?.active && m.reason !== 'assistant') ||
-      !sender.documentId || !Number.isInteger(sender.tab?.id) ||
-      !['manual', 'assistant'].includes(m.reason) || m.type !== 'request') return false;
+function trustedPage(sender, extensionId) {
+  if (!extensionId || sender?.id !== extensionId || sender.frameId !== 0 ||
+      !sender.documentId || !Number.isInteger(sender.tab?.id) || sender.tab.id < 0 ||
+      (sender.origin !== undefined && sender.origin !== origin)) return null;
   try {
-    const url = new URL(sender.url);
-    return url.origin === origin && url.pathname === m.route && !m.route.startsWith('/share/');
-  } catch { return false; }
+    const original = new URL(sender.url);
+    if (original.protocol !== 'https:' || original.origin !== origin) return null;
+    // After pushState, Chrome can still report the initial page in sender.url.
+    // Validate the document origin and use the tab for the current route.
+    const current = sender.tab.url == null ? original : new URL(sender.tab.url);
+    return current.protocol === 'https:' && current.origin === origin ? current : null;
+  } catch { return null; }
+}
+export function trustedRequest(m, sender, extensionId) {
+  const url = trustedPage(sender, extensionId);
+  return !!url && m.type === 'request' &&
+    (m.reason === 'assistant' || (m.reason === 'manual' && sender.tab.active === true)) &&
+    url.pathname === m.route && /^\/(?:c\/[^/]+|g\/[^/]+(?:\/(?:c\/[^/]+|project))?)?\/?$/.test(m.route);
 }
 export function matches(grant, request, now) {
   return !!grant && canRemember(request) && grant.sessionId === request.sessionId &&
@@ -28,7 +38,9 @@ export function matches(grant, request, now) {
 
 export function createRequests(api, snapshot, getSession, time = Date.now) {
   let pending;
+  let generation = 0;
   let lastAsk = -Infinity;
+  const globalEnabled = async () => (await api.storage.local.get('globalListening')).globalListening === true;
   const send = (r, type, extra = {}) => api.tabs.sendMessage(r.tabId, {
     target: 'chat', type, route: r.route, ...extra
   }, { documentId: r.documentId });
@@ -43,52 +55,68 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
   async function revoke() {
     await api.storage.session.remove('webGrant');
   }
+  function settingsChanged() {
+    // Invalidate immediately, including an automatic delivery awaiting a ping.
+    generation++;
+    if (pending && !pending.local) clear(pending, true);
+    return revoke();
+  }
   async function activeGrant(id) {
+    if (!id || await globalEnabled()) return null;
     const { webGrant } = await api.storage.session.get('webGrant');
-    return id && webGrant?.sessionId === id && time() < webGrant.until ? webGrant : null;
+    return webGrant?.sessionId === id && time() < webGrant.until ? webGrant : null;
   }
 
   async function deliver(r, clip, remember) {
     if (pending !== r || time() >= r.expires || r.local) throw new Error(expired);
-    // Consume the authorization once, even if the target disappears mid-transfer.
-    clear(r);
-    if (r.sessionId && (await getSession())?.id !== r.sessionId) throw new Error(expired);
     let result;
     try {
+      if (r.sessionId && (await getSession())?.id !== r.sessionId) throw new Error(expired);
       const ready = await send(r, 'ping');
-      if (!ready?.ok) throw new Error(expired);
+      if (!ready?.ok || (await globalEnabled()) !== r.globalListening ||
+          pending !== r || time() >= r.expires) throw new Error(expired);
+      // Allow cancellation through the final checks, then consume the request once.
+      clear(r);
       result = await send(r, 'deliver', { data: clip.data, range: clip.range });
-    } catch { throw new Error('原对话已关闭或已切换，未能交付。可在此下载 WAV。'); }
+    } catch {
+      clear(r);
+      throw new Error('原请求已失效或对话已切换，未能交付。可在此下载 WAV。');
+    }
     if (!result?.ok) throw new Error(result?.error || '请下载 WAV 后手动添加。');
-    if (remember && canRemember(r)) {
+    if (remember && canRemember(r) && !await globalEnabled() && r.generation === generation) {
       const { sessionId, tabId, route, documentId } = r;
       await api.storage.session.set({ webGrant: {
         sessionId, tabId, route, documentId, until: time() + 10 * 60_000
       } });
+      if (r.generation !== generation) await revoke();
     }
     return { ok: true };
   }
 
-  async function open(m, sender) {
-    const local = !sender;
-    if (m.type === 'revoke' && sender?.id === api.runtime.id && sender.frameId === 0 &&
-        sender.documentId && sender.url?.startsWith(origin + '/')) {
+  async function open(m, sender, issued = generation) {
+    const local = !sender && !m.type;
+    if (m.type === 'settings' && trustedPage(sender, api.runtime.id)) {
+      return { globalListening: await globalEnabled() };
+    }
+    if (m.type === 'revoke' && trustedPage(sender, api.runtime.id)) {
       const { webGrant } = await api.storage.session.get('webGrant');
       if (webGrant?.documentId === sender.documentId) await revoke();
       if (pending?.documentId === sender.documentId) clear(pending, true);
       return { ok: true };
     }
     if (!local && !trustedRequest(m, sender, api.runtime.id)) throw new Error('请求来源无效。');
+    if (!local && issued !== generation) throw new Error(expired);
     if (pending && time() >= pending.expires) clear(pending, true);
     if (pending) throw new Error('请先处理已打开的龙之耳请求。');
     if (!local && time() - lastAsk < 3000) throw new Error('请求过于频繁，请稍后重试。');
     if (!local) lastAsk = time();
     const r = pending = {
-      id: crypto.randomUUID(), local, route: m.route, documentId: sender?.documentId,
+      id: crypto.randomUUID(), local, generation, route: m.route, documentId: sender?.documentId,
       tabId: sender?.tab.id, reason: m.reason, expires: time() + lifetime
     };
     r.timer = setTimeout(() => clear(r, true), lifetime);
     try {
+      r.globalListening = !local && await globalEnabled();
       const session = await getSession();
       if (session) {
         // Freeze now. Deliberating over the dialog must not slide the selected clip.
@@ -101,7 +129,7 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
       }
       if (local && !r.clip) throw new Error('尚未缓存所选时长的完整音频。');
       if (pending !== r) throw new Error(expired);
-      if (!local && !m.background && sender.tab.active && r.clip &&
+      if (!local && !r.globalListening && !m.background && sender.tab.active && r.clip &&
           matches(await activeGrant(r.sessionId), r, time())) {
         return await deliver(r, r.clip, false);
       }
@@ -127,7 +155,7 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
     if (m.type === 'init' && !r.dialogId) {
       r.dialogId = sender.documentId;
       return { clip: r.clip, local: r.local, source: r.source, reason: r.reason, expires: r.expires,
-        canRemember: canRemember(r) };
+        globalListening: r.globalListening, canRemember: canRemember(r) };
     }
     if (!r.dialogId) throw new Error(expired);
     if (m.type === 'reject') {
@@ -161,5 +189,6 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
       if (!r.local) void notice(r, '请求已关闭。');
     }
   }
-  return { open, dialog, invalidate, windowClosed, revoke, activeGrant };
+  return { open, dialog, invalidate, windowClosed, revoke, activeGrant, settingsChanged,
+    get generation() { return generation; } };
 }

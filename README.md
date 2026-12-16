@@ -2,15 +2,16 @@
 
 *Give your AI a sense of hearing.*
 
-一起看视频时，台词可以抄下来，停顿、语气和突然出现的音效却很难复述。龙之耳让你从指定的 Chrome 标签页录下原声，试听后决定是否分享。**默认 30 秒，最长 5 分钟。**
+一起看视频时，台词可以抄下来，停顿、语气和突然出现的音效却很难复述。龙之耳让 ChatGPT 在需要时请求听音，由你确认录制哪个 Chrome 标签页。**默认 30 秒，最长 5 分钟。**
 
-**0.2.1** · [下载 Browser 扩展](https://github.com/projectaloysia/drachenohr/releases/download/v0.2.1/Drachenohr-Browser-0.2.1.zip) · [可选的 Windows Companion](https://github.com/projectaloysia/drachenohr/releases/download/v0.2.1/Drachenohr-Companion-0.2.1-windows-x64.exe) · [使用指南](GUIDE.md) · [测试记录](EXPERIMENT.md)
+**0.3.0** · [下载 Browser 扩展](https://github.com/projectaloysia/drachenohr/releases/download/v0.3.0/Drachenohr-Browser-0.3.0.zip) · [可选的 Windows Companion](https://github.com/projectaloysia/drachenohr/releases/download/v0.3.0/Drachenohr-Companion-0.3.0-windows-x64.exe) · [使用指南](GUIDE.md) · [测试记录](EXPERIMENT.md)
 
 ## 先在 ChatGPT 网页试一次
 
 1. 解压 Browser 到固定目录。在 Chrome 地址栏输入 `chrome://extensions/`，开启开发者模式，点击「加载已解压的扩展程序」，选中包含 `manifest.json` 的文件夹。源码用户可直接选 [extension/](extension/)。
-2. 在同一个 Chrome 配置里打开视频和 [ChatGPT](https://chatgpt.com/)，刷新已有的对话页。点击右侧声波浮钮，选择「复制唤听指令」，把指令粘贴到对话中并发送。
-3. 当新回复用单独一行写出 `[[DRACHENOHR:LISTEN]]`，扩展会弹出请求。也可直接点「选择时长并听音」。在确认窗里选好时长，再选择正在播放的标签页并共享标签页音频。试听后点「仅这一次，加入草稿」，检查附件再自行发送。
+2. 在 Chrome 工具栏点龙之耳，打开一次 **「全局唤听」**。刷新已打开的 [ChatGPT](https://chatgpt.com/) 页面。新老对话都能用，无需逐条复制指令。
+3. 正常输入问题，例如「帮我听一下隔壁视频里说了什么」。扩展会在草稿末尾自动补充一段可见、可编辑的调用说明。你照常发送，已识别到说明的对话会跳过。
+4. 当助手的新回复独占一行写出 `[[DRACHENOHR:LISTEN]]` 时，龙之耳会弹窗。确认时长并在 Chrome 里选择共享音频的标签页，录满自动尝试加入原对话草稿。网站这时可能立即上传音频。可预先勾选「先试听再决定」。**消息仍由你发送。**
 
 **可以选 5、15、30 秒或 1、2、3、5 分钟。** 看 YouTube 时可以等广告结束，再选播放页，录制接下来的内容。录满自动停止，途中可以取消。5 分钟的 WAV 约 9.6 MB。
 
@@ -26,7 +27,7 @@ Windows x64 安装包提供 Browser 和 Companion 两种模式。没找到 Codex
 
 ## Browser quick start
 
-Use desktop Chrome 116 or later. Extract the Browser ZIP, enable developer mode at `chrome://extensions/`, and load the folder containing `manifest.json`. Refresh chatgpt.com. Open the waveform button and choose **选择时长并听音** for a manual request. Pick 5, 15 or 30 seconds, or 1, 2, 3 or 5 minutes. The default is 30 seconds. For assistant requests, use **复制唤听指令** and send the copied prompt in the current conversation. An assistant reply with the marker on its own line opens a consent window. Select a playing tab with audio, review the clip and approve adding it to the draft. You send the message yourself.
+Use desktop Chrome 116 or later. Extract the Browser ZIP, enable developer mode at `chrome://extensions/`, and load the folder containing `manifest.json`. Turn on **全局唤听** in the extension popup once and refresh open chatgpt.com pages. Type normally in a new or existing chat. A visible, editable listening instruction is added to your draft if needed. Send your question as usual. A new assistant reply with the marker on its own line opens a consent window. Choose a playing tab and share its audio. Once you confirm, a recording of 5 seconds to 5 minutes (30 seconds by default) is attached to the original draft. Check **先试听再决定** if you want to review it first. You send the message yourself.
 
 The extension has no backend dependency. A website can upload attachments immediately. A draft attachment does not guarantee model audio support. You can preview or download the WAV locally. Only local tabs are available.
 

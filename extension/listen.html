@@ -27,8 +27,11 @@
       </div>
       <audio id="audio" controls preload="metadata" hidden></audio>
     </section>
-    <label id="grant" hidden><input type="checkbox" id="remember">
+    <label id="grant" hidden><input type="checkbox" id="remember" disabled>
       本次观看自动加入草稿（最多 10 分钟）
+    </label>
+    <label class="row" id="review-choice" hidden><input type="checkbox" id="review">
+      先试听再决定
     </label>
     <p id="privacy"></p>
     <p id="error" role="alert" hidden></p>
