@@ -6,7 +6,9 @@ import { createHash } from 'node:crypto';
 
 const ext = resolve(process.env.TEST_EXTENSION || 'extension');
 const live = process.env.TEST_BILI_LIVE === '1';
-const target = 'https://www.bilibili.com/video/BV1qJUuzcEoi/';
+const bv = (live && process.env.TEST_BILI_ID) || 'BV1qJUuzcEoi';
+assert.match(bv, /^BV[A-Za-z0-9]{10}$/);
+const target = 'https://www.bilibili.com/video/' + bv + '/';
 const context = await chromium.launchPersistentContext('', {
   executablePath: process.env.CHROMIUM,
   headless: true,
@@ -122,7 +124,9 @@ try {
   const length = await player.evaluate((el) => el.duration);
   console.log('Duration', length);
   // Bilibili sometimes rounds the MSE duration up to a whole second.
-  assert.ok(live ? Math.abs(length - 65.48) < 0.1 || length === 66 : Math.abs(length - 24) < 0.03);
+  assert.ok(length > 0 && length <= 1200);
+  if (!live) assert.ok(Math.abs(length - 24) < 0.03);
+  else if (bv === 'BV1qJUuzcEoi') assert.ok(Math.abs(length - 65.48) < 0.1 || length === 66);
   const hashes = [];
   // Optional local reference rendered from the same source with another
   // decoder. Compare short-time energy rather than codec-dependent hashes.
@@ -145,33 +149,82 @@ try {
       y = center(b);
     return dot(x, y) / Math.sqrt(dot(x, x) * dot(y, y));
   }
-  assert.equal(await panel.locator('button,select,textarea,input').count(), 0);
-  assert.equal(await panel.locator('details').count(), 0);
+  assert.equal(await panel.locator('button,select,input').count(), 0);
+  assert.equal(await panel.locator('details[open]').count(), 0);
   assert.equal(await panel.evaluate((el) => getComputedStyle(el).position), 'static');
   await current.waitFor({ state: 'visible' });
   const rows = panel.locator('li audio');
   const read = async (node) => {
-    const raw = await node.getAttribute('src');
-    assert.ok(raw.startsWith('data:audio/wav;base64,'));
-    return Buffer.from(raw.split(',')[1], 'base64');
+    assert.match(await node.getAttribute('src'), /^blob:/);
+    const field = node.locator('..').locator('textarea');
+    assert.equal(await field.evaluate((el) => el.readOnly), true);
+    return Buffer.from(await field.inputValue(), 'base64');
   };
   const n = await rows.count();
-  assert.equal(n, live ? 7 : 3);
+  if (!live) assert.equal(n, 3);
+  else if (bv === 'BV1qJUuzcEoi') assert.equal(n, 7);
+  else if (bv === 'BV11EUKzNEyX') assert.equal(n, 24);
+  const pcm = [];
   const first = await read(rows.first());
   const timeline = await panel.locator('li span').allTextContents();
   console.log('Ready without clicks', timeline);
   let total = 0;
   for (let i = 0; i < n; i++) {
     const wav = await read(rows.nth(i));
+    const field = panel.locator('li textarea').nth(i);
+    const [index, begin, end] = await field.evaluate((el) =>
+      [el.dataset.segment, el.dataset.startMs, el.dataset.endMs].map(Number)
+    );
+    assert.equal(index, i + 1);
+    assert.equal(begin, total);
+    assert.equal((end - begin) * 32, wav.length - 44);
+    const row = panel.locator('li').nth(i);
+    assert.equal(await row.getAttribute('data-start-ms'), String(begin));
+    assert.equal(await row.getAttribute('data-end-ms'), String(end));
     assert.equal(wav.readUInt32LE(24), 16000);
     assert.equal(wav.readUInt32LE(40), wav.length - 44);
     assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
     assert.ok(wav.subarray(44).some((x) => x !== 0));
+    pcm.push(wav.subarray(44));
     total += (wav.length - 44) / 32;
   }
   assert.ok(Math.abs(total / 1000 - length) < 1);
-  // Bilibili rounds 65.48 to 66. A seek past the last sample can fire
-  // ended and correctly release the entire track.
+  if (process.env.TEST_REFERENCE_PCM && live) {
+    const original = await readFile(process.env.TEST_REFERENCE_PCM);
+    const out = Buffer.concat(pcm);
+    assert.ok(Math.abs(out.length - original.length) < 3200, 'duration mismatch');
+    // Find the best time offset of each block against a separate decode.
+    // Sample a short log-energy envelope every 5ms, across up to +/-200ms.
+    const envelope = (buffer) => {
+      const a = [];
+      for (let p = 0; p + 160 <= buffer.length; p += 160) {
+        let e = 0;
+        for (let j = 0; j < 160; j += 2) e += buffer.readInt16LE(p + j) ** 2;
+        a.push(Math.log1p(e));
+      }
+      return a;
+    };
+    const orig = envelope(original),
+      actual = envelope(out);
+    const matches = pcm.map((block, i) => {
+      const start = i * 1800 + 40;
+      const end = Math.min(actual.length, orig.length, i * 1800 + block.length / 160) - 40;
+      const a = actual.slice(start, end);
+      let best = -Infinity,
+        lag = 0;
+      for (let d = -40; d <= 40; d++) {
+        const r = correlate(a, orig.slice(start + d, end + d));
+        if (r > best) {
+          best = r;
+          lag = d * 5;
+        }
+      }
+      return { clip: i + 1, lagMs: lag, coefficient: Number(best.toFixed(5)) };
+    });
+    console.log('Aligned audio checks', JSON.stringify(matches));
+    assert.ok(matches.every((m) => m.coefficient > 0.65 && Math.abs(m.lagMs) <= 60));
+  }
+  // Avoid seeking into the site's rounded-up end time, which fires ended.
   for (const pos of [0, length / 2, length - 4]) {
     await player.evaluate((el, time) => {
       el.currentTime = time;
@@ -202,6 +255,27 @@ try {
   assert.equal(context.pages().filter((p) => p.url().includes('listen.html')).length, 0);
   if (!live) {
     assert.equal(signal.length, 2);
+    // The plain file view must be independently readable in small blocks.
+    // Check exact round trip against the built-in audio preview.
+    const row = panel.locator('li').first();
+    await row.locator('summary').click();
+    const exportField = row.locator('textarea');
+    await exportField.waitFor({ state: 'visible' });
+    const heldText = await exportField.elementHandle();
+    const result = await row.evaluate(async (node) => {
+      const source = node.querySelector('textarea').value;
+      const blob = await (await fetch(node.querySelector('audio').src)).arrayBuffer();
+      const samples = new Uint8Array(blob);
+      const step = 8192;
+      let j = 0;
+      for (let i = 0; i < source.length; i += step) {
+        const chunk = atob(source.slice(i, i + step));
+        for (let k = 0; k < chunk.length; k++) if (chunk.charCodeAt(k) !== samples[j++]) return false;
+      }
+      return j === samples.length;
+    });
+    assert.ok(result);
+    await row.locator('summary').click();
     const held = await rows.first().elementHandle();
     await player.evaluate(async (el) => {
       el.muted = true;
@@ -210,6 +284,7 @@ try {
     });
     await panel.waitFor({ state: 'detached' });
     assert.equal(await held.getAttribute('src'), null);
+    assert.equal(await heldText.evaluate((el) => el.value), '');
     await player.evaluate((el) => (el.currentTime = 0));
     await current.waitFor({ state: 'attached' });
     await toggle(false);

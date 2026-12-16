@@ -34,6 +34,33 @@
 [data-drachenohr-track] li[aria-current] {
   background: #34c59822;
 }
+[data-drachenohr-track] details {
+  flex: none;
+}
+[data-drachenohr-track] summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+[data-drachenohr-track] li:has(details[open]) {
+  flex-wrap: wrap;
+}
+[data-drachenohr-track] details[open] {
+  flex: 1 1 100%;
+}
+[data-drachenohr-track] .clip-stamp {
+  font-size: 12px;
+  margin: 4px 0;
+}
+[data-drachenohr-track] textarea {
+  width: 100%;
+  font: 12px/1.5 monospace;
+  box-sizing: border-box;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+[data-drachenohr-track] ol.expanded {
+  height: min(240px, 45vh);
+}
 [data-drachenohr-track] li span {
   flex: none;
 }
@@ -43,7 +70,10 @@
   width: 100%;
   min-width: 0;
 }
-@media (max-width: 920px) {
+[data-drachenohr-track] {
+  container-type: inline-size;
+}
+@container (max-width: 560px) {
   [data-drachenohr-track] li {
     flex-direction: column;
     align-items: stretch;
@@ -52,7 +82,7 @@
     flex: none;
   }
   [data-drachenohr-track] ol {
-    height: 81px;
+    height: 111px;
   }
 }
 [data-drachenohr-track] :focus-visible {

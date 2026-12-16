@@ -4,7 +4,7 @@
 
 龙之耳会为支持的 B 站视频自动准备一组静态 WAV。打开视频即可读取，快进和后退只改变当前位置，不重新录音。无需选择时长、提取、复制或上传。扩展不在 ChatGPT 网页运行，不解析回复，也不接触剪贴板。
 
-**0.5.1** · [使用指南](GUIDE.md) · [测试记录](EXPERIMENT.md)
+**0.5.1** · [Chrome 扩展](https://github.com/projectaloysia/drachenohr/releases/download/v0.5.1/Drachenohr-Browser-0.5.1.zip) · [Windows 安装包](https://github.com/projectaloysia/drachenohr/releases/download/v0.5.1/Drachenohr-Companion-0.5.1-windows-x64.exe) · [使用指南](GUIDE.md) · [测试记录](EXPERIMENT.md)
 
 ## 直接使用
 
@@ -16,7 +16,7 @@
 
 ## 本机同步播放器
 
-需要复现网页版实测，或原页未提供可读取的音轨时，可使用独立播放器。需 Node.js 22.14+、yt-dlp 和 FFmpeg。后两项需自行安装并加入 PATH。
+原页未提供可读取的音轨时，可以另选独立播放器。使用 B 站原链接不需要这一步。需 Node.js 22.14+、yt-dlp 和 FFmpeg。后两项需自行安装并加入 PATH。
 
 ```sh
 npm run watch -- "https://www.bilibili.com/video/BV1qJUuzcEoi/"

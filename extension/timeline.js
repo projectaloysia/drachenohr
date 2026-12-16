@@ -51,6 +51,7 @@ export function attachTimeline(mount, player, samples) {
   index.append(summary, list);
   mount.replaceChildren(index);
   const tracks = [];
+  const files = [];
   let current = -1;
   let ready = false;
   let pending;
@@ -75,7 +76,7 @@ export function attachTimeline(mount, player, samples) {
     const row = list.children[current];
     if (row) {
       row.setAttribute('aria-current', 'time');
-      list.scrollTop = row.offsetTop;
+      if (!list.querySelector('details[open]')) list.scrollTop = row.offsetTop;
     }
     summary.textContent =
       '视频原声 · WAV　' +
@@ -90,6 +91,11 @@ export function attachTimeline(mount, player, samples) {
       audio.removeAttribute('src');
       audio.load();
     }
+    for (const { url, field } of files) {
+      URL.revokeObjectURL(url);
+      field.value = '';
+    }
+    files.length = 0;
     tracks.length = 0;
     samples = null;
     index.remove();
@@ -100,20 +106,47 @@ export function attachTimeline(mount, player, samples) {
     do {
       const part = parts[tracks.length];
       const item = document.createElement('li');
+      const segment = tracks.length + 1;
+      const origin = '原片 ' + interval(part);
+      const identity = '第 ' + segment + '/' + parts.length + ' 段 · ' + origin;
+      item.dataset.startMs = String(part.start);
+      item.dataset.endMs = String(part.end);
+      item.dataset.segment = String(segment);
+      item.setAttribute('aria-label', identity);
       const time = document.createElement('span');
-      time.textContent = interval(part);
+      time.textContent = '#' + segment + '　' + origin;
       const audio = document.createElement('audio');
       audio.controls = true;
       audio.preload = 'none';
-      audio.setAttribute('aria-label', '原声 WAV · ' + time.textContent);
-      audio.src = 'data:audio/wav;base64,' + encodeAudio(snapshot(samples, part));
+      audio.setAttribute('aria-label', 'WAV · ' + identity);
+      const wav = snapshot(samples, part);
+      const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      audio.src = url;
+      // Both representations are immutable, available before the first click.
+      const data = document.createElement('details');
+      const label = document.createElement('summary');
+      label.textContent = '原声 WAV 数据 · Base64';
+      const field = document.createElement('textarea');
+      field.readOnly = true;
+      field.rows = 2;
+      field.spellcheck = false;
+      field.setAttribute('aria-label', 'WAV 原声 Base64 · ' + identity);
+      field.dataset.startMs = item.dataset.startMs;
+      field.dataset.endMs = item.dataset.endMs;
+      field.dataset.segment = item.dataset.segment;
+      const stamp = document.createElement('div');
+      stamp.className = 'clip-stamp';
+      stamp.textContent = identity + '（' + part.start / 1000 + '–' + part.end / 1000 + ' 秒）';
+      field.value = encodeAudio(wav);
+      data.append(label, stamp, field);
+      files.push({ url, field });
       listen(audio, 'play', () => {
         if (audio !== preview) stopPreview();
         preview = audio;
         if (!player.paused) player.pause();
       });
       tracks.push(audio);
-      item.append(time, audio);
+      item.append(time, audio, data);
       list.append(item);
     } while (tracks.length < parts.length && performance.now() < deadline);
     if (tracks.length < parts.length) {
@@ -126,6 +159,15 @@ export function attachTimeline(mount, player, samples) {
     update();
   }
   summary.textContent = '正在准备视频原声…';
+  list.addEventListener(
+    'toggle',
+    () => {
+      const expanded = !!list.querySelector('details[open]');
+      list.classList.toggle('expanded', expanded);
+      if (!expanded && current >= 0) list.scrollTop = list.children[current].offsetTop;
+    },
+    { signal: life.signal, capture: true }
+  );
   for (const event of [
     'timeupdate',
     'playing',
