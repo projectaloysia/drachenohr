@@ -119,7 +119,7 @@ internal sealed class DrachenohrPanel : Form
         ActionButton("打开 ChatGPT", 244, 355, 148, delegate {
             if (!Chrome("https://chatgpt.com/")) Say("请在 Chrome 中打开 https://chatgpt.com/ 。", true);
         });
-        Caption("录音会话最长 15 分钟\n定时演示请选 5 秒", 404, 351, 164, 46, 13, Muted);
+        Caption("按需录音不限时\n定时演示请选 5 秒", 404, 351, 164, 46, 13, Muted);
         Step("03", "本机 MCP   ·   可选", 410,
              "新开一个客户端会话。在视频标签页点击扩展，允许 MCP 读取并\n开始采集。首次使用请允许本地通信，自动连接无需配对码。");
         Caption("播放满所选时长后，请助手「调用 hear_latest，描述听到的声音」。\n仅在选择了「手动配对」时才需要复制配对码。", 68, 505, 498, 46, 14, Muted);

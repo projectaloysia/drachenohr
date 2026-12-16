@@ -135,6 +135,11 @@ async function testGlobalListening(context, popup, source) {
       return files.evaluate(el => el.files[0].size);
     }
     await dialog.locator('#confirmEach').waitFor();
+    // Keep the real clock for Web Audio, recorder timestamps and heartbeats.
+    // A session must have no scheduled closing time before or after capture.
+    const deadline = dialog.locator('#deadline');
+    assert.equal(await deadline.innerText(), '关窗清空');
+    assert.doesNotMatch(await dialog.locator('#time').innerText(), /15\s*分钟/);
     assert.equal(await dialog.isChecked('#confirmEach'), false);
     assert.match(await dialog.locator('#choose').innerText(), /按需提取/);
     if (confirmEach) await dialog.check('#confirmEach');
@@ -164,6 +169,7 @@ async function testGlobalListening(context, popup, source) {
 
     await turn('Stop now.', 'STOP');
     await dialog.locator('#sessionStop:enabled').waitFor({ state: 'hidden' });
+    assert.equal(await deadline.innerText(), '关窗清空');
     const stopped = await meter();
     assert.ok(Number.isInteger(stopped) && stopped > during);
     assert.equal(await fileCount(), 0, 'stopping alone must not deliver audio');

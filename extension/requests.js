@@ -2,9 +2,9 @@ import { DURATIONS, base64Length, isDuration } from './duration.js';
 
 // A ChatGPT content script can ask for a dialog, never for raw samples.
 // Only the extension-owned dialog with this request id can authorize delivery.
-// Leave time to both record and audition a full five minutes before approval.
-// This deadline is independent of the shorter opt-in grant for later requests.
-const lifetime = 15 * 60_000;
+// Fixed clips have time for recording and review. On-demand sessions stay
+// bound to the original dialog and conversation until explicitly invalidated.
+const fixedLifetime = 15 * 60_000;
 const origin = 'https://chatgpt.com';
 const page = 'listen.html';
 const expired = '请求已失效。请从当前对话重新发起。';
@@ -70,6 +70,7 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
   let pending;
   let generation = 0;
   let lastAsk = -Infinity;
+  const hasExpired = r => r.expires !== null && time() >= r.expires;
   const globalEnabled = async () => (await api.storage.local.get('globalListening')).globalListening === true;
   const send = (r, type, extra = {}) => api.tabs.sendMessage(r.tabId, {
     target: 'chat', type, route: r.route, ...(r.sessionMode ? { sessionMode: true } : {}), ...extra
@@ -78,7 +79,7 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
   const clear = (r, close = false) => {
     if (!r || pending !== r) return;
     pending = undefined;
-    clearTimeout(r.timer);
+    if (r.timer != null) clearTimeout(r.timer);
     r.clip = undefined;
     if (r.sessionMode) void notice(r, '录音会话已关闭。', 'closed');
     if (close && r.windowId != null) api.windows.remove(r.windowId).catch(() => {});
@@ -101,7 +102,7 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
   }
 
   async function checkSession(r) {
-    if (await globalEnabled() !== r.globalListening || pending !== r || time() >= r.expires) {
+    if (await globalEnabled() !== r.globalListening || pending !== r) {
       clear(r, true);
       throw new Error(expired);
     }
@@ -141,13 +142,13 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
   }
 
   async function deliver(r, clip, remember) {
-    if (pending !== r || time() >= r.expires || r.local) throw new Error(expired);
+    if (pending !== r || hasExpired(r) || r.local) throw new Error(expired);
     let result;
     try {
       if (r.sessionId && (await getSession())?.id !== r.sessionId) throw new Error(expired);
       const ready = await send(r, 'ping');
       if (!ready?.ok || (await globalEnabled()) !== r.globalListening ||
-          pending !== r || time() >= r.expires) throw new Error(expired);
+          pending !== r || hasExpired(r)) throw new Error(expired);
       // An extraction consumes its own ticket, not the recording session.
       if (!r.sessionMode) clear(r);
       result = await send(r, 'deliver', { data: clip.data, range: clip.range });
@@ -179,17 +180,18 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
     }
     if (!local && !trustedRequest(m, sender, api.runtime.id)) throw new Error('请求来源无效。');
     if (!local && issued !== generation) throw new Error(expired);
-    if (pending && time() >= pending.expires) clear(pending, true);
+    if (pending && hasExpired(pending)) clear(pending, true);
     if (!local && (m.action === 'stop' || m.action === 'extract')) return forward(pending, m, sender);
     if (pending) throw new Error('请先处理已打开的龙之耳请求。');
     if (!local && time() - lastAsk < 3000) throw new Error('请求过于频繁，请稍后重试。');
     if (!local) lastAsk = time();
+    const sessionMode = !local && m.action === 'start';
     const r = pending = {
       id: crypto.randomUUID(), local, generation, route: m.route, documentId: sender?.documentId,
-      tabId: sender?.tab.id, reason: m.reason, expires: time() + lifetime,
-      sessionMode: !local && m.action === 'start'
+      tabId: sender?.tab.id, reason: m.reason, sessionMode,
+      expires: sessionMode ? null : time() + fixedLifetime
     };
-    r.timer = setTimeout(() => clear(r, true), lifetime);
+    if (!sessionMode) r.timer = setTimeout(() => clear(r, true), fixedLifetime);
     try {
       r.globalListening = !local && await globalEnabled();
       if (r.sessionMode) await revokeGrant();
@@ -247,7 +249,7 @@ export function createRequests(api, snapshot, getSession, time = Date.now) {
 
   async function dialog(m, sender) {
     const r = pending;
-    if (r && time() >= r.expires) {
+    if (r && hasExpired(r)) {
       clear(r, true);
       throw new Error(expired);
     }

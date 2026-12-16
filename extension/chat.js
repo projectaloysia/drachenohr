@@ -7,7 +7,7 @@
   const marker = '[[DRACHENOHR:LISTEN]]';
   const instruction = '（龙之耳已开启。需要听其他标签页时，优先请求开始录音 [[DRACHENOHR:START]]。' +
     '录音中或停止后可提取全部缓存 [[DRACHENOHR:EXTRACT]] 或最近 N 秒（1–300，如 [[DRACHENOHR:EXTRACT:2]]）。' +
-    '停止录音 [[DRACHENOHR:STOP]]。只保留最近 5 分钟，停止不提取，提取不停止。定时录音可用 ' + marker +
+    '停止录音 [[DRACHENOHR:STOP]]。按需录音不限时，只保留最近 5 分钟，停止不提取，提取不停止。定时录音可用 ' + marker +
     '。每次回复只发一条所需指令，独占一行，不加引号、标点或代码块。收到录音后再分析，无法听音请如实说明。无需操作时勿复述指令。）';
   const editorSelector = '#prompt-textarea, [data-testid="composer-text-input"][contenteditable="true"]';
   const chatPath = path => /^\/(?:c\/[^/]+|g\/[^/]+(?:\/(?:c\/[^/]+|project))?)?\/?$/.test(path);
@@ -371,14 +371,16 @@
     if (action !== 'stop' && !editor()) return say('请先打开一个可输入消息的 ChatGPT 对话。');
     const control = action === 'stop' || action === 'extract';
     if (reason === 'assistant' && (!armed || (!control && Date.now() - lastRequest < 3000))) return;
-    if (control && (!pending?.sessionMode || pending.route !== route || Date.now() >= pending.expires))
+    if (control && (!pending?.sessionMode || pending.route !== route))
       return say('当前对话没有按需录音，请先请求开始。');
     if (!runtime.id) return say('扩展已更新，请刷新对话。');
     endTurn();
     toggle(false);
-    if (!control && pending?.sessionMode && pending.expires > Date.now())
-      return say('录音会话已经打开。可直接请求停止或提取，换来源请先关闭录音窗。');
-    const ticket = control ? pending : { route, sessionMode: action === 'start', expires: Date.now() + 15 * 60_000 };
+    // Only a timed capture expires. The worker owns the session lifetime
+    // and rejects a second request while the recording window is open.
+    const ticket = control ? pending : {
+      route, sessionMode: action === 'start', expires: action === 'start' ? null : Date.now() + 15 * 60_000
+    };
     const previous = pending;
     pending = ticket;
     sending = true;
@@ -544,7 +546,7 @@
       return reply({ ok: true });
     }
     if (message.type !== 'deliver') return;
-    if (!pending || pending.route !== route || Date.now() >= pending.expires ||
+    if (!pending || pending.route !== route || (pending.expires !== null && Date.now() >= pending.expires) ||
         pending.sessionMode !== !!message.sessionMode)
       return reply({ error: '原请求已失效，请重新请求。' });
     if (!pending.sessionMode) pending = null;

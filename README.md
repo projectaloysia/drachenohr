@@ -22,7 +22,7 @@
 | 提取全部缓存 | `[[DRACHENOHR:EXTRACT]]` |
 | 定时录一段或取视频页预先缓存的片段 | `[[DRACHENOHR:LISTEN]]` |
 
-**按需录音**只保留最近 5 分钟。提取可指定 1 至 300 整秒，未录够时取已有部分。停止后仍可反复提取。关闭录音窗、切换对话或自请求起满 15 分钟，按需会话结束并清空缓存。ChatGPT 只能在生成新回复时发出指令，无法在回复结束后自行定时唤醒。要精确把握停点，可以直接用录音窗里的按钮。
+**按需录音不限时**，滚动保留最近 5 分钟。提取可指定 1 至 300 整秒，未录够时取已有部分。停止后缓存不会定时过期，仍可反复提取。关闭录音窗、切换对话或撤销授权会结束会话并清空缓存。ChatGPT 只能在生成新回复时发出指令，无法在回复结束后自行定时唤醒。要精确把握停点，可以直接用录音窗里的按钮。
 
 **定时录音**默认 30 秒，支持 5、15、30 秒或 1、2、3、5 分钟，录满自动停止。也可以先在视频页开启缓存，再请求听取刚才的声音。网页功能无需 Codex、Node.js、API 密钥或额外服务器。
 
@@ -36,7 +36,7 @@ Windows x64 安装包提供 Browser 和 Companion 两种模式。没找到 Codex
 
 ## Browser quick start
 
-Use desktop Chrome 116 or later. Extract the Browser ZIP, enable developer mode at `chrome://extensions/`, and load the folder containing `manifest.json`. Turn on **全局唤听** in the extension popup once and refresh open chatgpt.com pages. Type normally in a new or existing chat. A visible, editable listening instruction is added to your draft if needed. Send your question as usual. Ask the assistant to start recording, then choose a tab and share its audio. This allows repeated extraction into that chat’s draft unless you select **每次提取前再问我** to approve each request. Ask for the last 20 seconds or the entire buffer during recording or after stopping. The window keeps up to five minutes of audio and closes 15 minutes after the request. Closing it clears the buffer. You send each message yourself. Timed capture remains available with a 30-second default.
+Use desktop Chrome 116 or later. Extract the Browser ZIP, enable developer mode at `chrome://extensions/`, and load the folder containing `manifest.json`. Turn on **全局唤听** in the extension popup once and refresh open chatgpt.com pages. Type normally in a new or existing chat. A visible, editable listening instruction is added to your draft if needed. Send your question as usual. Ask the assistant to start recording, then choose a tab and share its audio. This allows repeated extraction into that chat’s draft unless you select **每次提取前再问我** to approve each request. Ask for the last 20 seconds or the entire buffer during recording or after stopping. On-demand recording has no time limit. The window keeps the latest five minutes of audio, even after you stop. Closing it clears the buffer. You send each message yourself. Timed capture remains available with a 30-second default.
 
 The extension has no backend dependency. A website can upload attachments immediately. A draft attachment does not guarantee model audio support. You can preview or download the WAV locally. Only local tabs are available.
 

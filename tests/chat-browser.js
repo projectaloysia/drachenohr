@@ -386,6 +386,12 @@ try {
   assert.equal(await count(), before);
   await page.evaluate(() => { document.querySelector('.result-streaming').className = ''; });
   await page.waitForFunction(() => calls.at(-1).action === 'start');
+  // A manual session survives a clock jump both live and after stopping.
+  await page.evaluate(() => {
+    const realNow = Date.now;
+    window.jumpDays = days => { Date.now = () => realNow() + days * 86_400_000; };
+    jumpDays(1);
+  });
   assert.ok((await receive(deliver)).error);
   for (const tail of ['0', '301', '01', '2.5', ' 2', '-1']) {
     await send();
@@ -401,6 +407,7 @@ try {
   await replyWith(stop);
   await page.waitForFunction(() => calls.at(-1).action === 'stop');
   await input.evaluate(el => { el.hidden = false; });
+  await page.evaluate(() => jumpDays(2));
   await send();
   await replyWith(extract);
   await page.waitForFunction(() => calls.at(-1).action === 'extract' && !calls.at(-1).seconds);
@@ -411,6 +418,7 @@ try {
     assert.deepEqual(await receive(clip), { ok: true });
   }
   await receive({ type: 'notice', sessionMode: true, state: 'closed' });
+  await page.evaluate(() => jumpDays(0));
   assert.ok((await receive(clip)).error);
   assert.equal(await page.evaluate(() => attachments.length), 2);
   await receive({ ...settings, globalListening: false });

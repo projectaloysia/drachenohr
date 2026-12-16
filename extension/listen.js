@@ -155,11 +155,13 @@ async function attach() {
 $('approve').onclick = e => { if (e.isTrusted) void attach(); };
 try {
   info = await send('init');
-  expiry = setTimeout(() => window.close(), Math.max(0, info.expires - Date.now()));
+  if (!info.sessionMode) {
+    expiry = setTimeout(() => window.close(), Math.max(0, info.expires - Date.now()));
+    $('deadline').textContent = new Date(info.expires).toLocaleTimeString('zh-CN', { hour12: false }) + ' 关闭';
+  }
   heartbeat = setInterval(() => send('alive').catch(() => { if (!finished) window.close(); }), 12000);
   $('client').textContent = info.local ? '本机试听' : info.globalListening ? 'chatgpt.com · 全局唤听' : 'chatgpt.com';
   $('remember').checked = false;
-  $('deadline').textContent = new Date(info.expires).toLocaleTimeString('zh-CN', { hour12: false }) + ' 关闭';
   if (info.sessionMode) {
     setupSession({ id, send, signal: cancel.signal, showError });
   } else if (info.clip) {

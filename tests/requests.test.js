@@ -234,7 +234,7 @@ test('freeze at request time, reject page approval, deliver only once to origina
   await assert.rejects(f.confirm('accept'));
   assert.ok(!f.storage.webGrant);
 });
-test('denial, navigation, expiry, stop, or changing the source all prevent release', async t => {
+test('denial, navigation, expiry, stop, or changing the source block fixed LISTEN clips', async t => {
   for (const mode of ['reject','navigated','expired','closed','source','stop']) {
     const f = fixture(t);
     await f.ask();
@@ -380,7 +380,7 @@ test('START always uses its own dialog without reading a popup capture or inheri
     assert.equal(init.sessionMode, true);
     assert.equal(init.canRemember, false);
     assert.equal(init.clip, undefined);
-    assert.equal(init.expires, f.now + 900_000);
+    assert.equal(init.expires, null);
     assert.equal(f.snapshots, 0);
     assert.equal(f.storage.webGrant, undefined);
     await assert.rejects(f.command('stop'));
@@ -406,6 +406,44 @@ test('START always uses its own dialog without reading a popup capture or inheri
     await f.confirm('reject');
     assert.deepEqual(f.notices.map(n => n.state), ['recording', 'review', 'closed']);
   }
+});
+
+test('on-demand sessions have no timer while waiting, recording, or retaining a stopped clip', async t => {
+  const f = fixture(t);
+  const timer = t.mock.method(globalThis, 'setTimeout');
+  const day = 24 * 60 * 60_000;
+  await f.command('start');
+  f.now += day;
+  assert.equal((await f.confirm('init')).expires, null);
+  f.now += day;
+  assert.deepEqual(await f.confirm('alive'), { ok: true });
+  await assert.rejects(f.command('extract')); // Waiting is not consent.
+  await f.confirm('started', { allowExtract: true });
+  for (const state of ['recording', 'stopped']) {
+    f.now += 7 * day;
+    assert.deepEqual(await f.confirm('alive'), { ok: true });
+    await f.command('extract');
+    await f.confirm('extract', { clip, requestId: f.commands.at(-1).requestId });
+    if (state === 'recording') {
+      await f.command('stop');
+      await f.confirm('stopped');
+    }
+  }
+  assert.equal(f.delivered.length, 2);
+  assert.equal(timer.mock.callCount(), 0);
+  assert.ok(!f.closed);
+  await f.api.open({ type: 'revoke' }, sender);
+  assert.ok(f.closed);
+  await assert.rejects(f.command('extract'));
+
+  // The independent fixed-duration flow still expires after 15 minutes.
+  await f.ask();
+  assert.equal((await f.confirm('init')).expires, f.now + 900_000);
+  assert.equal(timer.mock.callCount(), 1);
+  assert.equal(timer.mock.calls[0].arguments[1], 900_000);
+  f.now += 900_000;
+  await assert.rejects(f.confirm('accept'));
+  assert.equal(f.delivered.length, 2);
 });
 
 test('STOP and EXTRACT are immediate, non-blocking, and usable after recording has stopped', async t => {
@@ -512,13 +550,12 @@ test('a missing dialog cannot leave a usable extraction ticket or permanently bl
   assert.equal(f.delivered.length, 0);
 });
 
-test('mode changes, expiry, revocation, closure and navigation invalidate recording sessions', async t => {
-  for (const end of ['mode', 'expired', 'revoke', 'popup', 'closed', 'navigation', 'dialog navigation', 'ping']) {
+test('mode changes, revocation, closure and navigation invalidate recording sessions', async t => {
+  for (const end of ['mode', 'revoke', 'popup', 'closed', 'navigation', 'dialog navigation', 'ping']) {
     const f = fixture(t);
     await f.begin(true);
     await f.command('extract');
     if (end === 'mode') await f.setGlobal(true);
-    if (end === 'expired') f.now += 900_000;
     if (end === 'revoke') await f.api.open({ type: 'revoke' }, sender);
     if (end === 'popup') await f.api.revoke();
     if (end === 'closed') f.api.windowClosed(88);

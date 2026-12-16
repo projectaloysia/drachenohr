@@ -14,9 +14,10 @@ export function setupSession({ id, send, signal, showError }) {
   let busy = false, stopped = false, ready = false, allowExtract = false;
 
   $('heading').textContent = '允许本对话按需录音？';
-  $('detail').textContent = '选择 Chrome 标签页并共享音频。只保留最近 5 分钟，录满后滚动覆盖。停止后仍可提取，关闭窗口即清空。';
+  $('detail').textContent = '选择 Chrome 标签页并共享音频。请在结束时停止录音。只保留最近 5 分钟，停止后仍可提取。';
   $('title').textContent = '等待选择标签页';
-  $('time').textContent = '会话最长 15 分钟';
+  $('time').textContent = '按需录音不限时';
+  $('deadline').textContent = '关窗清空';
   meter.max = 300_000;
   $('confirm-choice').hidden = choose.hidden = false;
   function describe() {
@@ -98,7 +99,7 @@ export function setupSession({ id, send, signal, showError }) {
       if (stopped) await send('stopped');
       else {
         $('heading').textContent = '正在录音';
-        $('title').textContent = '滚动缓存 · 最近 5 分钟';
+        $('title').textContent = '不限时录音 · 保留最近 5 分钟';
       }
       $('detail').textContent = '提取不会中断录音。留空提取全部缓存，或填写最近 1 至 300 秒。停止不会添加附件。';
       $('confirm-choice').hidden = choose.hidden = true;
