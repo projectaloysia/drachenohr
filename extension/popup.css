@@ -101,4 +101,11 @@ button:disabled { opacity: .55; cursor: wait; }
 }
 #stop { background: var(--amber); color: #2a1d10; }
 #error { margin-top: 10px; color: var(--amber); overflow-wrap: anywhere; }
+#web-hint { margin-bottom: 14px; }
+#manual { accent-color: var(--mint); margin: 0; }
+#mode { margin: 0 0 8px; }
+#revoke { margin-top: 9px; color: var(--amber); text-decoration: underline; }
+.quiet { color: var(--mint); background: #183344; }
+.quiet:disabled { opacity: .55; }
+#stop { margin-top: 8px; }
 footer { margin-top: 12px; text-align: center; font-size: 11px; }

@@ -11,6 +11,12 @@ function base64(bytes) {
   return btoa(text);
 }
 
+function read(s) {
+  const clip = s?.buffer.latest();
+  return clip ? { data: base64(clip.wav), range: clip.range }
+    : { error: 'No complete clip yet. Play five seconds without seeking.' };
+}
+
 function connect(s, key) {
   const socket = s.socket = new WebSocket('ws://' + address);
   const client = nonce();
@@ -40,12 +46,7 @@ function connect(s, key) {
         clearTimeout(timer);
         s.connection = 'connected';
       } else if (s.connection === 'connected' && msg.type === 'latest') {
-        const clip = s.buffer.latest();
-        if (!clip) {
-          send({ id: msg.id, error: 'No complete clip yet. Play five seconds without seeking.' });
-        } else {
-          send({ id: msg.id, data: base64(clip.wav), range: clip.range });
-        }
+        send({ id: msg.id, ...read(s) });
       }
     } catch {
       socket.close();
@@ -110,6 +111,10 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return;
   }
   if (sender.tab) return;
+  if (message.type === 'snapshot') {
+    respond(session && message.id === session.id ? read(session) : { error: 'Capture ended.' });
+    return;
+  }
   if (message.type === 'start') {
     start(message).then(respond, error => {
       stop();

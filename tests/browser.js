@@ -60,7 +60,7 @@ async function exercise(page, client, key) {
   const read = () => client.callTool({ name: 'hear_latest', arguments: {} });
   // Model the extension's WebSocket origin in the test process only.
   await page.routeWebSocket('ws://' + address + '/', async route => {
-    const socket = new WebSocket('ws://' + address, { origin });
+    const socket = new WebSocket('ws://127.0.0.1:' + process.env.DRACHENOHR_PORT, { origin });
     const opened = once(socket, 'open');
     route.onMessage(async msg => {
       await opened;
@@ -145,13 +145,14 @@ async function exercise(page, client, key) {
 }
 
 const home = await mkdtemp(join(tmpdir(), 'drachenohr-'));
-const server = createDemo(['audio', 'offscreen', 'protocol', 'buffer', 'worker']
+const server = createDemo(['audio', 'offscreen', 'protocol', 'buffer', 'worker', 'requests', 'companion']
   .map(name => ['/' + name + '.js', 'extension/' + name + '.js']));
 let browser, client;
 try {
   server.listen(4318, '127.0.0.1');
   await once(server, 'listening');
-  process.env.HOME = home;
+  process.env.HOME = process.env.USERPROFILE = home;
+  process.env.DRACHENOHR_PORT ||= '24317';
   const key = execFileSync(process.execPath, ['src/pair.js'], { encoding: 'utf8' }).trim().split('\n').at(-1);
   client = await connect();
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' });

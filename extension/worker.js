@@ -1,4 +1,6 @@
 import { keyPattern } from './protocol.js';
+import { connectNative, disconnect, nativeState } from './companion.js';
+import { createRequests } from './requests.js';
 
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
@@ -20,16 +22,27 @@ async function hasRecorder() {
 
 const recorder = (type, payload = {}) =>
   chrome.runtime.sendMessage({ target: 'recorder', type, ...payload });
+const getSession = async () => (await chrome.storage.session.get('session')).session;
+const snapshot = id => recorder('snapshot', { id });
+const web = createRequests(chrome, snapshot, getSession);
 
 async function status() {
   const { key } = await chrome.storage.local.get('key');
   const state = (await hasRecorder()) ? await recorder('status') : { active: false };
-  return { ...state, paired: Boolean(key) };
+  const session = await getSession();
+  const webUntil = (await web.activeGrant(session?.id))?.until;
+  if (session?.native && state.active) {
+    state.share = true;
+    state.connection = nativeState(session.id);
+  }
+  return { ...state, paired: Boolean(key), webUntil };
 }
 
 async function stop(tabId) {
   const { session } = await chrome.storage.session.get('session');
   if (tabId != null && tabId !== session?.tabId) return;
+  disconnect();
+  if (session) await web.invalidate(session.tabId, session.id);
   try {
     if (await hasRecorder()) {
       // Destroy the recording context even if the message channel was lost.
@@ -43,17 +56,22 @@ async function stop(tabId) {
   }
 }
 
-async function start({ tabId, key, share }) {
+async function start({ tabId, key, share, native }) {
   if ((await status()).active) throw new Error('请先停止当前采集。');
   const tab = await chrome.tabs.get(tabId);
   if (!tab.active) throw new Error('请在要采集的标签页中开启。');
-  if (share) {
+  native = Boolean(share && native);
+  if (share && !native) {
     key ||= (await chrome.storage.local.get('key')).key;
     if (!keyPattern.test(key)) throw new Error('请输入正确的配对码。');
   }
 
-  const session = { tabId, id: crypto.randomUUID() };
+  const session = { tabId, id: crypto.randomUUID(), native, tabTitle: tab.title || '已选择的标签页' };
   try {
+    if (native) await connectNative(session.id, async id => {
+      if ((await getSession())?.id !== id) return { error: 'No shared capture.' };
+      return snapshot(id);
+    });
     await chrome.storage.session.set({ session });
     await chrome.offscreen.createDocument({
       url: 'offscreen.html', reasons: ['USER_MEDIA'],
@@ -61,7 +79,7 @@ async function start({ tabId, key, share }) {
     });
     const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
     const result = await bounded(recorder('start', {
-      streamId, ...session, key: share ? key : null, tabTitle: tab.title
+      streamId, ...session, key: share && !native ? key : null
     }), 5000);
     if (result.error) throw new Error(result.error);
     await chrome.action.setBadgeBackgroundColor({ color: share ? '#bc4621' : '#096765' });
@@ -70,7 +88,7 @@ async function start({ tabId, key, share }) {
     await bounded(chrome.scripting.executeScript({
       target: { tabId }, func: trackPlayer, args: [session.id], injectImmediately: true
     }), 1000).catch(() => {});
-    if (share) await chrome.storage.local.set({ key });
+    if (share && !native) await chrome.storage.local.set({ key });
   } catch (error) {
     await stop();
     throw error;
@@ -128,10 +146,18 @@ function enqueue(task) {
   return result;
 }
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (message.target !== 'worker' || sender.tab) return;
+  if (message.target === 'web' || message.target === 'listen') {
+    enqueue(() => message.target === 'web'
+      ? web.open(message, sender)
+      : web.dialog(message, sender)).then(respond, err => respond({ error: err.message }));
+    return true;
+  }
+  if (message.target !== 'worker' || (sender.tab && sender.url !== chrome.runtime.getURL('popup.html'))) return;
   enqueue(async () => {
     if (message.type === 'start') await start(message);
     if (message.type === 'stop') await stop();
+    if (message.type === 'preview') await web.open({});
+    if (message.type === 'revokeWeb') await web.revoke();
     if (message.type === 'forget') await chrome.storage.local.remove('key');
     if (message.type === 'ended') {
       const { session } = await chrome.storage.session.get('session');
@@ -142,7 +168,13 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 
-chrome.tabs.onRemoved.addListener(tabId => enqueue(() => stop(tabId)));
+chrome.windows?.onRemoved.addListener(id => web.windowClosed(id));
+async function navigation(tabId, loading) {
+  const session = await getSession();
+  await web.invalidate(tabId, session?.tabId === tabId ? session.id : undefined);
+  if (loading || tabId === session?.tabId) await stop(tabId);
+}
+chrome.tabs.onRemoved.addListener(tabId => enqueue(() => navigation(tabId, true)));
 chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (change.status === 'loading') enqueue(() => stop(tabId));
+  if (change.status === 'loading' || change.url) enqueue(() => navigation(tabId, change.status === 'loading'));
 });

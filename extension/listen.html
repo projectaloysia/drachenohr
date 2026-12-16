@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>龙之耳 · 确认听音</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="listen.css">
+  <script type="module" src="listen.js"></script>
+</head>
+<body>
+  <header>
+    <img src="icon.svg" alt="" width="32" height="32">
+    <h1>Drachenohr <span>龙之耳</span></h1>
+    <small id="client">本机</small>
+  </header>
+  <main>
+    <h2 id="heading">正在核对请求…</h2>
+    <p id="detail" aria-live="polite"></p>
+    <section class="monitor">
+      <div class="row"><b id="title" dir="auto">尚未选择声音来源</b><strong>5 秒</strong></div>
+      <canvas height="76" width="680" hidden aria-label="录音波形"></canvas>
+      <progress id="meter" value="0" max="5000"></progress>
+      <div class="row readings">
+        <span id="time">等待确认</span>
+        <span>单声道 · WAV</span>
+      </div>
+      <audio id="audio" controls preload="metadata" hidden></audio>
+    </section>
+    <label id="grant" hidden><input type="checkbox" id="remember">
+      本次观看自动加入草稿（最多 10 分钟）
+    </label>
+    <p id="privacy"></p>
+    <p id="error" role="alert" hidden></p>
+    <button class="action" id="choose" hidden>选择标签页，录制接下来 5 秒</button>
+    <button class="action" id="approve" hidden>仅这一次，加入草稿</button>
+    <div class="row links">
+      <button id="deny">拒绝并关闭</button>
+      <a id="download" hidden>下载 WAV</a>
+    </div>
+  </main>
+</body>
+</html>

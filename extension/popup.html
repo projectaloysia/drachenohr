@@ -28,13 +28,18 @@
     </section>
 
     <form id="settings">
+      <p id="web-hint">在视频页开启本地缓存，就能回听刚才的五秒。也可直接在 ChatGPT 网页点龙之耳选择声音来源。</p>
       <label class="row permission">
         <input type="checkbox" id="share" aria-describedby="privacy" aria-controls="pairing">
         允许 MCP 客户端读取本次音频
       </label>
-      <p id="privacy">默认仅本地缓存。允许读取后，客户端可能会将音频发送给远程模型。</p>
+      <p id="privacy">可选桌面功能。允许后，客户端可反复读取并可能发送给远程模型。</p>
 
       <div id="pairing" hidden>
+        <label class="row permission" id="mode">
+          <input type="checkbox" id="manual">手动配对
+        </label>
+        <p id="auto">默认自动连接 Windows Companion。请先安装桌面组件。</p>
         <div id="saved" class="row" hidden>
           <span>已保存配对码</span>
           <button type="button" id="change">更换</button>
@@ -55,6 +60,8 @@
     <div id="session" hidden>
       <b id="connection" role="status"></b>
       <p id="scope"></p>
+      <button type="button" id="revoke" hidden>撤销网页持续授权</button>
+      <button class="action quiet" type="button" id="preview" disabled>试听或下载最近 5 秒</button>
       <button class="action" id="stop">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor"/></svg>
         停止采集并清空缓存

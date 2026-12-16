@@ -1,7 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import manifest from '../extension/manifest.json' with { type: 'json' };
-import { address, keyPattern, nonce, proof } from '../extension/protocol.js';
+import { address as defaultAddress, keyPattern, nonce, proof } from '../extension/protocol.js';
 import { readKey } from './pair.js';
 
 const id = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex')
@@ -9,10 +9,15 @@ const id = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).dige
 export const origin = 'chrome-extension://' + id;
 
 export function createBridge() {
+  // Tests can run against an isolated listener without contacting a live browser.
+  const port = Number(process.env.DRACHENOHR_PORT ?? defaultAddress.split(':')[1]);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535)
+    throw new RangeError('DRACHENOHR_PORT must be an integer between 1024 and 65535');
+  const address = '127.0.0.1:' + port;
   let active;
   const pending = new Map();
   const server = new WebSocketServer({
-    host: '127.0.0.1', port: Number(address.split(':')[1]), maxPayload: 220000,
+    host: '127.0.0.1', port, maxPayload: 220000,
     verifyClient: ({ origin: sender, req }) =>
       sender === origin && req.headers.host === address && req.url === '/'
   });

@@ -1,0 +1,158 @@
+// A ChatGPT content script can ask for a dialog, never for raw samples.
+// Only the extension-owned dialog with this request id can authorize delivery.
+const lifetime = 120_000;
+const origin = 'https://chatgpt.com';
+const page = 'listen.html';
+const expired = '请求已失效。请从当前对话重新发起。';
+const canRemember = r => !!r.sessionId && !r.local && /^\/(?:g\/[^/]+\/)?c\/[^/]+\/?$/.test(r.route);
+
+export function trustedRequest(m, sender, extensionId) {
+  if (!extensionId || sender.id !== extensionId || sender.frameId !== 0 ||
+      (!sender.tab?.active && m.reason !== 'assistant') ||
+      !sender.documentId || !Number.isInteger(sender.tab?.id) ||
+      !['manual', 'assistant'].includes(m.reason) || m.type !== 'request') return false;
+  try {
+    const url = new URL(sender.url);
+    return url.origin === origin && url.pathname === m.route && !m.route.startsWith('/share/');
+  } catch { return false; }
+}
+export function matches(grant, request, now) {
+  return !!grant && canRemember(request) && grant.sessionId === request.sessionId &&
+    grant.route === request.route && grant.documentId === request.documentId &&
+    grant.tabId === request.tabId && now < grant.until;
+}
+
+export function createRequests(api, snapshot, getSession, time = Date.now) {
+  let pending;
+  let lastAsk = -Infinity;
+  const send = (r, type, extra = {}) => api.tabs.sendMessage(r.tabId, {
+    target: 'chat', type, route: r.route, ...extra
+  }, { documentId: r.documentId });
+  const notice = (r, text) => send(r, 'notice', { text }).catch(() => {});
+  const clear = (r, close = false) => {
+    if (!r || pending !== r) return;
+    pending = undefined;
+    clearTimeout(r.timer);
+    r.clip = undefined;
+    if (close && r.windowId != null) api.windows.remove(r.windowId).catch(() => {});
+  };
+  async function revoke() {
+    await api.storage.session.remove('webGrant');
+  }
+  async function activeGrant(id) {
+    const { webGrant } = await api.storage.session.get('webGrant');
+    return id && webGrant?.sessionId === id && time() < webGrant.until ? webGrant : null;
+  }
+
+  async function deliver(r, clip, remember) {
+    if (pending !== r || time() >= r.expires || r.local) throw new Error(expired);
+    // Consume the authorization once, even if the target disappears mid-transfer.
+    clear(r);
+    if (r.sessionId && (await getSession())?.id !== r.sessionId) throw new Error(expired);
+    let result;
+    try {
+      const ready = await send(r, 'ping');
+      if (!ready?.ok) throw new Error(expired);
+      result = await send(r, 'deliver', { data: clip.data, range: clip.range });
+    } catch { throw new Error('原对话已关闭或已切换，未能交付。可在此下载 WAV。'); }
+    if (!result?.ok) throw new Error(result?.error || '请下载 WAV 后手动添加。');
+    if (remember && canRemember(r)) {
+      const { sessionId, tabId, route, documentId } = r;
+      await api.storage.session.set({ webGrant: {
+        sessionId, tabId, route, documentId, until: time() + 10 * 60_000
+      } });
+    }
+    return { ok: true };
+  }
+
+  async function open(m, sender) {
+    const local = !sender;
+    if (m.type === 'revoke' && sender?.id === api.runtime.id && sender.frameId === 0 &&
+        sender.documentId && sender.url?.startsWith(origin + '/')) {
+      const { webGrant } = await api.storage.session.get('webGrant');
+      if (webGrant?.documentId === sender.documentId) await revoke();
+      if (pending?.documentId === sender.documentId) clear(pending, true);
+      return { ok: true };
+    }
+    if (!local && !trustedRequest(m, sender, api.runtime.id)) throw new Error('请求来源无效。');
+    if (pending && time() >= pending.expires) clear(pending, true);
+    if (pending) throw new Error('请先处理已打开的龙之耳请求。');
+    if (!local && time() - lastAsk < 3000) throw new Error('请求过于频繁，请稍后重试。');
+    if (!local) lastAsk = time();
+    const r = pending = {
+      id: crypto.randomUUID(), local, route: m.route, documentId: sender?.documentId,
+      tabId: sender?.tab.id, reason: m.reason, expires: time() + lifetime
+    };
+    r.timer = setTimeout(() => clear(r, true), lifetime);
+    try {
+      const session = await getSession();
+      if (session) {
+        // Freeze now. Deliberating over the dialog must not slide the selected clip.
+        const clip = await snapshot(session.id);
+        if (clip?.data) {
+          r.clip = clip;
+          r.sessionId = session.id;
+          r.source = session.tabTitle;
+        }
+      }
+      if (local && !r.clip) throw new Error('尚未缓存完整的五秒音频。');
+      if (pending !== r) throw new Error(expired);
+      if (!local && !m.background && sender.tab.active && r.clip &&
+          matches(await activeGrant(r.sessionId), r, time())) {
+        return await deliver(r, r.clip, false);
+      }
+      const win = await api.windows.create({
+        type: 'popup', focused: true, width: 458, height: 570,
+        url: api.runtime.getURL(page) + '#' + r.id
+      });
+      r.windowId = win.id;
+      if (pending !== r) {
+        await api.windows.remove(win.id).catch(() => {});
+        throw new Error(expired);
+      }
+      return { ok: true };
+    } catch (err) { clear(r); throw err; }
+  }
+
+  async function dialog(m, sender) {
+    const r = pending;
+    if (!r || r.id !== m.id || time() >= r.expires || sender.id !== api.runtime.id ||
+        sender.frameId !== 0 || sender.url?.split('#')[0] !== api.runtime.getURL(page) ||
+        !sender.documentId || (r.windowId != null && r.windowId !== sender.tab?.windowId) ||
+        (r.dialogId && r.dialogId !== sender.documentId)) throw new Error(expired);
+    if (m.type === 'init' && !r.dialogId) {
+      r.dialogId = sender.documentId;
+      return { clip: r.clip, local: r.local, source: r.source, reason: r.reason, expires: r.expires,
+        canRemember: canRemember(r) };
+    }
+    if (!r.dialogId) throw new Error(expired);
+    if (m.type === 'reject') {
+      clear(r);
+      if (!r.local) await notice(r, '已取消，没有交付音频。');
+      return { ok: true };
+    }
+    if (m.type === 'accept' && !r.local) {
+      const clip = r.clip || m.clip;
+      if (typeof clip?.data !== 'string' || clip.data.length !== 213392 ||
+          clip.range?.durationMs !== 5000) throw new Error('音频片段不完整。');
+      return await deliver(r, clip, m.remember === true);
+    }
+    if (m.type === 'alive') return { ok: true };
+    throw new Error(expired);
+  }
+  async function invalidate(tabId, captureId) {
+    if (pending && (pending.tabId === tabId || (captureId && pending.sessionId === captureId))) {
+      clear(pending, true);
+    }
+    const { webGrant } = await api.storage.session.get('webGrant');
+    if (webGrant && (webGrant.tabId === tabId || webGrant.sessionId === captureId)) await revoke();
+  }
+  function windowClosed(windowId) {
+    const r = pending;
+    if (r && r.windowId === windowId) {
+      clear(r);
+      if (!r.local) void notice(r, '请求已关闭。');
+    }
+  }
+  return { open, dialog, invalidate, windowClosed, revoke, activeGrant };
+}
