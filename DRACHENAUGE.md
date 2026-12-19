@@ -13,7 +13,7 @@
 
 两个模块共用原片时间轴和分段边界。Drachenohr 可独立使用。Drachenauge 不可用时，仍可通过 Drachenohr 听取原声。
 
-本文沿用现有仓库名 `projectaloysia/drachenohr` 和基线版本名 `Drachenohr 0.5.1`。实施本方案时无需改动仓库名、代码路径或已有接口名。
+项目仓库已更名为 `projectaloysia/drachensinn`。本方案以听觉模块 `Drachenohr 0.5.1` 为基线，保留已有代码路径和接口名。
 
 ## 实施目标与进展
 
