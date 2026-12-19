@@ -117,6 +117,7 @@ export function watchAssets({ demo = false, url }) {
     'duration.js',
     'buffer.js',
     'eye.js',
+    'frames.js',
     'encode.js',
     'media.js',
     'timeline.css',
@@ -169,7 +170,7 @@ export function watchServer(url, { video, pcm }) {
       'Referrer-Policy': 'no-referrer',
       'Cross-Origin-Resource-Policy': 'same-origin',
       'Content-Security-Policy':
-        "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+        "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
     };
     if (range) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + data.length;
     res

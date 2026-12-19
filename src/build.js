@@ -27,7 +27,7 @@ const dir = 'dist/drachensinn';
 await mkdir(dir, { recursive: true });
 const files = [
   'manifest.json', 'icon.svg', 'icon16.png', 'icon32.png', 'icon48.png', 'icon128.png',
-  'bili.js', 'bili-source.js', 'timeline.js', 'timeline.css', 'eye.js', 'encode.js',
+  'bili.js', 'bili-source.js', 'timeline.js', 'timeline.css', 'eye.js', 'frames.js', 'encode.js',
   'media.js', 'MEDIABUNNY-LICENSE.txt', 'buffer.js', 'duration.js', 'audio.js',
   'companion.js', 'offscreen.html', 'offscreen.js', 'popup.css', 'popup.html',
   'popup.js', 'protocol.js', 'worker.js'

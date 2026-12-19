@@ -9,7 +9,7 @@ param([Parameter(Mandatory)][string]$OutputPath)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = (Get-Location).ProviderPath
-$work = Join-Path $root '.local/v061'
+$work = Join-Path $root '.local/v062'
 $cache = Join-Path $work 'runtime-cache'
 $out = $OutputPath
 $version = 'v24.24.0'
@@ -24,7 +24,8 @@ if (Test-Path -LiteralPath $out) {
 }
 [IO.Directory]::CreateDirectory($cache) | Out-Null
 $archive = Join-Path $cache "$name.zip"
-$previous = Join-Path $root ".local/v051/runtime-cache/$name.zip"
+$previousCache = Join-Path $root '.local/v061/runtime-cache'
+$previous = Join-Path $previousCache "$name.zip"
 if (!(Test-Path -LiteralPath $archive) -and (Test-Path -LiteralPath $previous -PathType Leaf) -and
     (Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash -eq $zipHash) {
     [IO.File]::Copy($previous, $archive)
@@ -58,13 +59,13 @@ $tracked = @(git -c core.quotepath=false ls-files)
 if ($LASTEXITCODE -ne 0) { throw 'Build from a Git checkout.' }
 $sources = @(
     'package.json','package-lock.json','README.md','GUIDE.md','EXPERIMENT.md','DRACHENAUGE.md',
-    '.codex-plugin/plugin.json','skills/drachensinn/SKILL.md',
+    'plugin.json','.codex-plugin/plugin.json','skills/drachensinn/SKILL.md',
     'skills/drachensinn/references/desktop.md','skills/drachensinn/scripts/receive.mjs',
     'src/bridge.js','src/desktop-video.js','src/native.js','src/pair.js','src/server.js','src/watch.js',
     'demo/demo.css','demo/demo.js','demo/index.html','demo/logo.svg','demo/scenes.webm','demo/server.js',
     'fixtures/01.wav','fixtures/02.wav','fixtures/KEY.md'
 ) + @($tracked | Where-Object { $_ -cmatch '^extension/[a-z0-9-]+\.(js|html|css|json|svg|png)$' }) + $generated
-foreach ($needed in 'extension/manifest.json','extension/encode.js','extension/eye.js','extension/watch.js','extension/bili-source.js') {
+foreach ($needed in 'extension/manifest.json','extension/encode.js','extension/eye.js','extension/frames.js','extension/watch.js','extension/bili-source.js') {
     if ($needed -cnotin $sources) {throw "Missing app source: $needed"}
 }
 foreach ($relative in $sources) {
@@ -87,7 +88,12 @@ try {
     if ((& $exe -p "process.version+' '+process.platform+' '+process.arch") -ne "$version win32 x64") {
         throw 'Unexpected bundled Node version or architecture.'
     }
-    $npmCache = Join-Path $cache 'npm'
+    # Reuse only the npm download cache. Install a fresh production tree
+    # against the current lockfile, without copying the old node_modules.
+    $npmCache = Join-Path $previousCache 'npm'
+    if (!(Test-Path -LiteralPath (Join-Path $npmCache '_cacache') -PathType Container)) {
+        $npmCache = Join-Path $cache 'npm'
+    }
     & npm.cmd ci --prefer-offline --omit=dev --ignore-scripts --no-audit --no-fund --no-bin-links --cache $npmCache
     if ($LASTEXITCODE) { throw 'Could not install production packages from package-lock.json' }
     # Lockfile-integrity-checked packages retain their original copyright and license files.
@@ -99,10 +105,21 @@ const manifest = require('./extension/manifest.json');
 const {createHash} = require('node:crypto');
 const id = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex')
   .slice(0, 32).replace(/./g, c => String.fromCharCode(97 + parseInt(c, 16)));
-if (id !== 'dmmeobmmkhkmmjmjknooaomabkdlhjio' || manifest.version !== '0.6.1' ||
-    lock.version !== manifest.version || require('./package.json').version !== manifest.version ||
-    require('./.codex-plugin/plugin.json').version !== manifest.version) {
+if (id !== 'dmmeobmmkhkmmjmjknooaomabkdlhjio' || manifest.version !== '0.6.2' ||
+    lock.version !== manifest.version || require('./package.json').version !== manifest.version) {
   throw new Error('Unexpected extension ID or version');
+}
+const plugin = require('./plugin.json');
+const legacy = require('./.codex-plugin/plugin.json');
+if (plugin.name !== 'drachensinn' || plugin.version !== manifest.version ||
+    plugin.$schema !== 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json' ||
+    !plugin.extensions?.['com.openai']?.interface || 'skills' in plugin ||
+    legacy.name !== plugin.name || legacy.version !== plugin.version || legacy.skills !== './skills/') {
+  throw new Error('Unexpected plugin descriptor, identity, version or skill path');
+}
+if (!manifest.web_accessible_resources.some(group => group.resources.includes('frames.js') &&
+    group.matches?.includes('https://www.bilibili.com/*'))) {
+  throw new Error('Missing packaged frames.js access for Bilibili');
 }
 if (![...manifest.permissions, ...(manifest.optional_permissions || [])].includes('nativeMessaging')) {
   throw new Error('Missing permission for Native Messaging');

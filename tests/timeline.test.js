@@ -79,7 +79,7 @@ test('local player isolates each session, honours ranges and serves no files out
   assert.equal(response.headers.get('content-range'), 'bytes 2-4/6');
   assert.equal(await response.text(), 'cde');
   assert.equal((await get('player.mp4', { headers: { Range: 'bytes=9-' } })).status, 416);
-  for (const file of ['timeline.js', 'eye.js', 'encode.js'])
+  for (const file of ['timeline.js', 'eye.js', 'frames.js', 'encode.js'])
     assert.equal((await get(file)).status, 200);
   const html = await (await get('')).text();
   assert.match(html, /BV1qJUuzcEoi/);

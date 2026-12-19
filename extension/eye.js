@@ -1,5 +1,6 @@
 import { encodeAudio } from './duration.js';
 import { displayTime } from './timeline.js';
+import { attachFrames } from './frames.js';
 
 const chunkChars = 190_000;
 const schema = 'drachenauge/1';
@@ -91,6 +92,10 @@ export function attachEye(mount, player, parts, load) {
   add(index, 'summary', '视频分段清单 · 原片时间与校验值（只读 JSON）');
   const manifest = field(index, '视频分段清单 · drachenauge/1', '');
   manifest.dataset.manifest = '';
+  const frames = add(mount, 'details');
+  frames.dataset.frames = '';
+  frames.hidden = true;
+  let disposeFrames;
   const payload = add(mount, 'details');
   payload.dataset.payload = '';
   const status = add(payload, 'summary');
@@ -107,6 +112,10 @@ export function attachEye(mount, player, parts, load) {
     follow.textContent = i < 0 ? '定位中' : '读取播放处 #' + (i + 1);
   }
   function clearFields() {
+    disposeFrames?.();
+    disposeFrames = undefined;
+    frames.hidden = true;
+    frames.replaceChildren();
     for (const node of fields.querySelectorAll('textarea')) node.value = '';
     fields.replaceChildren();
   }
@@ -126,6 +135,8 @@ export function attachEye(mount, player, parts, load) {
       return;
     }
     mount.dataset.generation = generation;
+    frames.hidden = false;
+    disposeFrames = attachFrames(frames, cache.get(selected), clip);
     status.textContent = '独立 WebM 声画文件 · 只读 Base64 · ' + bytes + ' 字节 · ' + chunkCount + ' 块';
     const text = encodeAudio(cache.get(selected));
     add(fields, 'div', '按块号拼接并解码为 .webm 文件。片内 0 秒对应原片 ' + displayTime(clip.startMs) + '。');

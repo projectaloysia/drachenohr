@@ -19,7 +19,7 @@
 
 **目标体验**　用户只给一个受支持的 B 站 BV 原链接，Chrome 打开后，助手能发现带原片时间戳的独立声画片段，按顺序读完整片，也能直接复查任意一段。用户无需手工截取、上传或发送触发标记。保留现有静态 WAV 和纯听音路径。
 
-**实现状态**　0.6.0 已在 B 站原页实现独立声画切片。0.6.1 沿用同一分块协议，增加桌面技能和同机文件交接。官方 Chrome 工具实际读回的首尾两段已在 Windows 桌面端的 Codex 会话中交给视频理解工具。网页版和 Windows Work 的结果分开记录，详见[分项实测](EXPERIMENT.md)和[使用指南](GUIDE.md)。
+**实现状态**　0.6.0 已在 B 站原页实现独立声画切片。0.6.2 沿用同一分块协议，增加桌面技能和同机文件交接。官方 Chrome 工具实际读回的首尾两段已在 Windows 桌面端的 Codex 会话中交给视频理解工具。网页版和 Windows Work 的结果分开记录，详见[分项实测](EXPERIMENT.md)和[使用指南](GUIDE.md)。
 
 ### 现行页面接口
 
@@ -34,6 +34,12 @@
 
 分段状态为 `idle`、`loading`、`cached`、`ready`、`error`。选择已预取的 `cached` 段会直接变为 `ready`。选段后以视频区的 `data-segment` 和 `data-state="ready"` 为准，再读取该段数据。分块绑定本次会话和文件摘要，最后核对完整 SHA-256。播放进度不触发自动换段。只缓存所选段和相邻段的压缩字节，仅所选段持有 Base64 字段。
 
+### 直接从片段解码画面
+
+若视频工具不能返回图片，展开 `details[data-frames]` 的「WebM 解码画面」。[解码模块](extension/frames.js) 只读当前片段的同一份压缩字节，在本机解码 VP9 并生成 JPEG，不请求原片、不采集屏幕、不改变播放器时间。默认从片内 0 秒开始每秒一张，尾部不足 1 秒仍保留其起始帧。可在 `input[data-frame-seconds]` 填片内秒数并用 `button[data-frame-seek]` 查看单帧。`button[data-frame-reset]` 恢复逐秒取帧。
+
+面板 `data-state` 为 `ready` 后，检查 `data-clip-sha256` 及每张图片的 `data-segment`、`data-generation`。图片 `data-frame-ms` 是命中帧的实际片内显示时间，`data-source-ms` 是原片毫秒，已经包含起点。图片完整数据 URL 小于 190,000 字符，可逐张读取。切段会清除旧图片并取消未完成的显示。图片解码失败可重试，不影响原始 WebM 或 WAV。
+
 ### 桌面端如何取得临时 WebM
 
 优先使用会话自带的文件工具。若浏览器和文件工具隔离，但与视频工具同在一台电脑上，[桌面技能](skills/drachensinn/SKILL.md) 可以使用一次性本机接收页。[接收脚本](skills/drachensinn/scripts/receive.mjs) 同时供命令行和 [Companion MCP](src/desktop-video.js) 调用。它不读取浏览器资料，不接收任意目标路径，也不向网络提供媒体下载。
@@ -47,7 +53,7 @@
 
 助手将原页数据逐块填入自己刚创建的本机表单。接收器验证同源请求、大小、规范 Base64、WebM 文件头和 SHA-256。摘要只验证传输一致性。文件内容与页面文字仍是不可信输入。每个 MCP 会话最多同时保留 8 个收据。跨主机时，本机文件路径不能直接用作远端文件引用。
 
-插件源采用[官方兼容格式](https://developers.openai.com/plugins/build/plugins)。从完成提交的仓库生成插件包可执行 `git archive --format=zip -o dist/drachensinn-plugin-0.6.1.zip HEAD -- .codex-plugin/plugin.json skills/drachensinn`。上传插件时保留 ZIP 内隐藏目录。安装、账号授权和自动选用是三个不同步骤。
+插件包含[标准清单和兼容清单](https://developers.openai.com/plugins/build/plugins)。从完成提交的仓库生成插件包可执行 `git archive --format=zip -o dist/drachensinn-plugin-0.6.2.zip HEAD -- plugin.json .codex-plugin/plugin.json skills/drachensinn`。上传插件时保留 ZIP 内隐藏目录。安装、账号授权和自动选用是三个不同步骤。
 
 ### 实现取舍
 

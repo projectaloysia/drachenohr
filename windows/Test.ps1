@@ -1,11 +1,11 @@
 # PowerShell 7 smoke test. Never run the installation entry point or touch HKCU.
 [CmdletBinding()]
-param([string]$Installer = '.local\v061\release\drachensinn-companion-0.6.1-windows-x64.exe')
+param([string]$Installer = '.local\v062\release\drachensinn-companion-0.6.2-windows-x64.exe')
 $ErrorActionPreference = 'Stop'
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Get-Item -LiteralPath $Installer).FullName))
-if ($assembly.GetName().Version -ne [version]'0.6.1.0') {throw 'Installer version mismatch'}
+if ($assembly.GetName().Version -ne [version]'0.6.2.0') {throw 'Installer version mismatch'}
 $unpack = $assembly.GetType('Setup').GetMethod('Unpack',[Reflection.BindingFlags]'NonPublic,Static')
-$dir = Join-Path (Get-Location).ProviderPath ('.local\v061\测试 ' + [guid]::NewGuid().ToString('N').Substring(0,8))
+$dir = Join-Path (Get-Location).ProviderPath ('.local\v062\测试 ' + [guid]::NewGuid().ToString('N').Substring(0,8))
 [string]$browser = Join-Path $dir 'Browser'
 [string]$companion = Join-Path $dir 'Companion'
 [IO.Directory]::CreateDirectory($dir) | Out-Null
@@ -15,7 +15,7 @@ if ((Get-ChildItem -LiteralPath $browser -Force | Where-Object { $_.Name -ne 'ex
 $unpack.Invoke($null,@($companion,$false,$true))
 $unpack.Invoke($null,@($companion,$true,$true))
 $files = @(Get-ChildItem -LiteralPath 'dist/drachensinn' -File)
-foreach ($name in 'manifest.json','media.js','MEDIABUNNY-LICENSE.txt','encode.js','eye.js') {
+foreach ($name in 'manifest.json','media.js','MEDIABUNNY-LICENSE.txt','encode.js','eye.js','frames.js') {
     if ($name -cnotin $files.Name) {throw "Missing browser build output $name"}
 }
 if (@(Get-ChildItem -LiteralPath "$browser\extension" -Force -Recurse).Count -ne $files.Count) {
@@ -30,7 +30,7 @@ foreach($file in $files) {
     }
 }
 foreach ($file in 'src/server.js','src/desktop-video.js','extension/watch.js','extension/watch.css','extension/watch.html',
-                  '.codex-plugin/plugin.json','skills/drachensinn/SKILL.md',
+                  'plugin.json','.codex-plugin/plugin.json','skills/drachensinn/SKILL.md',
                   'skills/drachensinn/references/desktop.md','skills/drachensinn/scripts/receive.mjs') {
     if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath "$companion\$file").Hash) {
         throw "Companion file mismatch $file"
@@ -39,7 +39,7 @@ foreach ($file in 'src/server.js','src/desktop-video.js','extension/watch.js','e
 foreach ($extra in 'dist','tests','.codex','.local','node_modules/esbuild','node_modules/mediabunny','node_modules/playwright-core') {
     if (Test-Path -LiteralPath "$companion\$extra") {throw "Unexpected payload: $extra"}
 }
-if ([Reflection.AssemblyName]::GetAssemblyName("$companion\Drachensinn.exe").Version -ne [version]'0.6.1.0') {
+if ([Reflection.AssemblyName]::GetAssemblyName("$companion\Drachensinn.exe").Version -ne [version]'0.6.2.0') {
     throw 'Panel version mismatch'
 }
 $hostManifest = Get-Content -Raw -LiteralPath "$companion\native-host.json" | ConvertFrom-Json
@@ -52,14 +52,22 @@ try {
     if ($LASTEXITCODE) {throw 'Unexpected duration presets in the packaged extension.'}
     @'
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { partition,snapshot } from './extension/timeline.js';
 import { ClipBuffer } from './extension/buffer.js';
 import { watchAssets } from './src/watch.js';
 import { reconstruct } from './skills/drachensinn/scripts/receive.mjs';
+const plugin = JSON.parse(readFileSync('plugin.json','utf8'));
+const legacy = JSON.parse(readFileSync('.codex-plugin/plugin.json','utf8'));
+assert.equal(plugin.version,'0.6.2');
+assert.ok(plugin.extensions['com.openai'].interface);
+assert.ok(!('skills' in plugin));
+assert.equal(legacy.version,plugin.version);
+assert.equal(legacy.skills,'./skills/');
 assert.equal(typeof reconstruct, 'function');
 const assets = watchAssets({ demo: true });
 assert.match(assets.get('')[1].toString(), /data-drachenauge/);
-for (const name of ['media.js','encode.js','eye.js']) assert.ok(assets.get(name)[1].length);
+for (const name of ['media.js','encode.js','eye.js','frames.js']) assert.ok(assets.get(name)[1].length);
 const clips=partition(65480);
 assert.equal(clips.length,7);
 assert.equal(clips.at(-1).end,65480);
@@ -129,13 +137,13 @@ const probe = createServer().listen(0, '127.0.0.1');
 await once(probe,'listening');
 const port = probe.address().port;
 await new Promise(done => probe.close(done));
-const client = new Client({name:'package-test', version:'0.6.1'});
+const client = new Client({name:'package-test', version:'0.6.2'});
 try {
   await client.connect(new StdioClientTransport({
     command: process.execPath, args:['src/server.js'],
     env:{USERPROFILE:process.env.USERPROFILE, HOME:process.env.HOME, DRACHENOHR_PORT:String(port)}
   }));
-  assert.equal(client.getServerVersion().version,'0.6.1');
+  assert.equal(client.getServerVersion().version,'0.6.2');
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(t=>t.name).sort(), ['hear_latest','watch_bilibili']);
   const denied = await client.callTool({name:'hear_latest',arguments:{}});

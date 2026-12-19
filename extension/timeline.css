@@ -175,3 +175,36 @@
   font: 12px/1.5 monospace;
   overflow-wrap: anywhere;
 }
+[data-drachenauge] [data-frames] .eye-nav {
+  margin: 8px 0 4px;
+}
+[data-drachenauge] [data-frame-seconds] {
+  width: 7em;
+  padding: 3px 5px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+[data-drachenauge] .eye-frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 8px;
+  max-height: min(480px, 50vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+[data-drachenauge] .eye-frames figure {
+  min-width: 0;
+  margin: 4px 0 0;
+  text-align: center;
+}
+[data-drachenauge] .eye-frames img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  margin: 0 auto 2px;
+  border-radius: 5px;
+}

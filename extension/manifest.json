@@ -1,14 +1,14 @@
 {
   "name": "Drachensinn · 龙之感知",
   "description": "在 B 站视频原页自动准备独立声画片段与 WAV 原声，共用原片时间轴。不访问聊天页面，不使用剪贴板。",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "manifest_version": 3,
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvmRfoDKlSTETIWn6n5lgLwwERbdhzBHmixlPiYub1rDCjaedan1c6litj6L71rdkkDIVTJ8mfY/lPYJdoBORNMTovRn3A0yyb6dNXIx5RiOF2Oi+NljIxtWgt31tKk58/mYdEyuD5/1hxshXQwl9mxGmbYsWxPVR9Uep6GWOPWrm+zTvPfi1pA+7grzJ4Jy711jw+oS6PitGCWcmKh7CoUIRg+RkY8FcmXBzSKOUZMHpc6tSTC/e/YeR4yU3P8KhJamq6iDdwkMMdRaly29USnyIdheXhHGgkef32ZL763/uvH6BB1YyUKSX3CIqniNIu93XFZaiSteJyI1CKGwwRwIDAQAB",
   "permissions": ["activeTab", "tabCapture", "offscreen", "scripting", "storage"],
   "optional_permissions": ["nativeMessaging"],
   "web_accessible_resources": [
-    { "resources": ["timeline.js", "duration.js", "buffer.js", "bili-source.js", "eye.js", "encode.js", "media.js"], "matches": ["https://www.bilibili.com/*"] }
+    { "resources": ["timeline.js", "duration.js", "buffer.js", "bili-source.js", "eye.js", "frames.js", "encode.js", "media.js"], "matches": ["https://www.bilibili.com/*"] }
   ],
   "content_scripts": [
     { "matches": ["https://www.bilibili.com/video/*"], "js": ["bili.js"], "css": ["timeline.css"], "run_at": "document_idle", "all_frames": false }

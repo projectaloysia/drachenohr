@@ -1,15 +1,15 @@
 # Drachensinn · 龙之感知
 
-**[下载 Chrome 扩展](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.1/drachensinn-browser-0.6.1.zip)** · [ChatGPT 插件](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.1/drachensinn-plugin-0.6.1.zip) · [Windows x64 安装包](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.1/drachensinn-companion-0.6.1-windows-x64.exe) · [发布说明与校验值](https://github.com/projectaloysia/drachensinn/releases/tag/v0.6.1) · [使用指南](GUIDE.md)
+**[下载 Chrome 扩展](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.2/drachensinn-browser-0.6.2.zip)** · [ChatGPT 插件](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.2/drachensinn-plugin-0.6.2.zip) · [Windows x64 安装包](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.2/drachensinn-companion-0.6.2-windows-x64.exe) · [发布说明与校验值](https://github.com/projectaloysia/drachensinn/releases/tag/v0.6.2) · [使用指南](GUIDE.md)
 
 Drachensinn 让多模态 AI 助手在 B 站视频原页看画面、听原声。画面和声音共用原片时间轴，助手可以从头看，也可以跳回一句对白，复查说话时的语气和表情。
 
-**Drachensinn 0.6.1** 默认同时提供带原声的 WebM 视频片段（Drachenauge · 龙之眼）和可单独复听的 WAV 音频片段（Drachenohr · 龙之耳）。网页版和 Windows 桌面端共用同一个 Chrome 扩展。
+**Drachensinn 0.6.2** 默认同时提供带原声的 WebM 视频片段（Drachenauge · 龙之眼）和可单独复听的 WAV 音频片段（Drachenohr · 龙之耳）。网页版和 Windows 桌面端共用同一个 Chrome 扩展。
 
 ## 在 ChatGPT 中使用
 
 1. 下载并解压扩展 ZIP。在与 ChatGPT 连接的桌面 Chrome 116+ 中打开 `chrome://extensions/`，开启开发者模式，选择「加载已解压的扩展程序」，选中含 `manifest.json` 的 `drachensinn` 文件夹。已有安装请看[升级说明](GUIDE.md)。
-2. **网页版**可以直接使用扩展。**Windows 桌面端**请在新版 ChatGPT 的「设置 → 电脑操作」中确认 Google Chrome 已连接。在「插件」中导入并启用上方的 ChatGPT 插件 ZIP，帮助助手识别 BV 原页的 WebM。插件 ZIP 无需解压。已有 0.6.0 扩展也能配合使用。[详细步骤与权限](GUIDE.md)
+2. **网页版**可以直接使用扩展。**Windows 桌面端**请在新版 ChatGPT 的「设置 → 电脑操作」中确认 Google Chrome 已连接。在「插件」中导入并启用上方的 ChatGPT 插件 ZIP，帮助助手识别 BV 原页的 WebM。插件 ZIP 无需解压。旧版扩展仍可传输文件，使用「WebM 解码画面」需要扩展 0.6.2 或更新版本。[详细步骤与权限](GUIDE.md)
 3. 在具备官方 Chrome、临时文件和视频理解能力的 Work 新对话中，直接发一条消息。
 
 > 你看看这个视频 https://www.bilibili.com/video/BV1XAULzKEse/
@@ -17,6 +17,8 @@ Drachensinn 让多模态 AI 助手在 B 站视频原页看画面、听原声。�
 助手打开原页后，扩展会自动准备首段声画、预取下一段，并生成独立音频列表。无需手动选段、下载或上传视频。首次访问站点时客户端可能请求权限。
 
 **遇到「没有共享录音」提示时**，检查助手是否使用了装有扩展的外部 Chrome、是否读到了原页的「独立 WebM 视频片段（含原声）」。这些文件已经包含声音，无需开启录音共享。[Windows Companion](#windows-companion) 是可选的同机文件交接方式。
+
+**能听到声音但没有画面时**，桌面技能可以展开原页的「WebM 解码画面」。Chrome 直接从正在读取的 WebM 逐秒取帧，显示原片时间，也可以定位到某一帧。原播放器可以保持暂停。这个功能按需运行，收起后释放图片。
 
 ## 按需选择输出
 
@@ -55,7 +57,7 @@ Windows x64 安装器未签名，默认 Browser 模式只解压扩展。选择 C
 
 ## Browser quick start
 
-Drachensinn 0.6.1 combines synchronized WebM video with standalone WAV audio in one Chrome extension. [Download the browser ZIP](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.1/drachensinn-browser-0.6.1.zip), extract it and load the folder containing `manifest.json` in Chrome 116+. Share a supported public Bilibili BV link with a session that has access to the official Chrome tool and video understanding. Both outputs are enabled by default. You can also choose WebM only or WAV only.
+Drachensinn 0.6.2 combines synchronized WebM video with standalone WAV audio in one Chrome extension. [Download the browser ZIP](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.2/drachensinn-browser-0.6.2.zip), extract it and load the folder containing `manifest.json` in Chrome 116+. Share a supported public Bilibili BV link with a session that has access to the official Chrome tool and video understanding. Both outputs are enabled by default. You can also choose WebM only or WAV only.
 
 On Windows, connect the external Chrome profile to ChatGPT Desktop. The optional plugin helps Work discover the original audio and video. Local MCP clients can use Windows Companion for verified temporary file transfer. Tool availability, permissions and automatic skill selection vary by session. See the [test results](EXPERIMENT.md) for coverage.
 

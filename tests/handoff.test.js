@@ -10,6 +10,10 @@ const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 test('the desktop plugin declares its public author, display metadata and packaged skill', async () => {
   const source = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
   const plugin = JSON.parse(await source('.codex-plugin/plugin.json'));
+  const root = JSON.parse(await source('plugin.json'));
+  assert.equal(root.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
+  assert.deepEqual(root.extensions['com.openai'].interface, plugin.interface);
+  for (const key of ['name', 'description', 'version', 'author']) assert.deepEqual(root[key], plugin[key]);
   const version = JSON.parse(await source('package.json')).version;
   assert.equal(plugin.version, version);
   assert.equal(JSON.parse(await source('extension/manifest.json')).version, version);

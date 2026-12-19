@@ -299,6 +299,9 @@ try {
   assert.equal(await eye.getAttribute('data-generation'), firstGeneration);
   assert.equal(await eye.getAttribute('data-segment'), '1');
   const all = process.env.TEST_EYE_ALL === '1';
+  const frames = eye.locator('details[data-frames]');
+  const images = frames.locator('img[data-frame-ms]');
+  let heldFrame;
   for (const i of all ? Array.from({ length: n }, (_, j) => j + 1) : [1, n, 2]) {
     if (i > 1) await eye.locator('button[data-segment="' + i + '"]').click();
     await ready(i);
@@ -323,6 +326,41 @@ try {
     assert.equal(bytes.readUInt32BE(), 0x1a45dfa3);
     assert.equal(createHash('sha256').update(bytes).digest('hex'), clip.sha256);
     assert.equal(await eye.getAttribute('data-generation'), clip.generation);
+    if (i === 1 || i === n) {
+      if (!(await frames.evaluate((el) => el.open))) await frames.locator('summary').click();
+      const checkFrames = async (count) => {
+        await eye.locator('details[data-frames][data-state=ready]').waitFor({ state: 'attached' });
+        assert.equal(await frames.getAttribute('data-clip-sha256'), clip.sha256);
+        const shots = await images.evaluateAll((nodes) => nodes.map((img) => ({
+          ...img.dataset, jpeg: img.src.startsWith('data:image/jpeg;base64,'), length: img.src.length,
+          width: img.naturalWidth, height: img.naturalHeight
+        })));
+        assert.equal(shots.length, count);
+        for (const [j, shot] of shots.entries()) {
+          assert.ok(shot.jpeg && shot.length < 190000 && shot.width > 0 && shot.height > 0);
+          assert.equal(shot.generation, clip.generation);
+          assert.equal(+shot.segment, i);
+          assert.equal(+shot.sourceMs, clip.startMs + Number(shot.frameMs));
+          assert.ok(+shot.sourceMs < clip.endMs);
+          assert.ok(Math.abs(+shot.frameMs - (count === 1 ? 1533 : j * 1000)) <= 68);
+        }
+        console.log('WebM decoded frames', i, count, shots.map((s) => +s.sourceMs));
+      };
+      await checkFrames(Math.ceil((clip.endMs - clip.startMs) / 1000));
+      if (heldFrame) assert.equal(await heldFrame.getAttribute('src'), null);
+      if (i === 1) {
+        await frames.locator('[data-frame-seconds]').fill('1.533');
+        await frames.locator('[data-frame-seek]').click();
+        await checkFrames(1);
+        heldFrame = await images.first().elementHandle();
+      }
+      if (all || i === n) {
+        const held = await images.first().elementHandle();
+        await frames.locator('summary').click();
+        await images.first().waitFor({ state: 'detached' });
+        assert.equal(await held.getAttribute('src'), null);
+      }
+    }
     if (all) execFileSync(process.env.DRACHENOHR_FFMPEG || 'ffmpeg',
       ['-v', 'error', '-xerror', '-i', 'pipe:0', '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'],
       { input: bytes, windowsHide: true });

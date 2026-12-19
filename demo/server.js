@@ -28,7 +28,7 @@ export function createDemo(extraAssets = []) {
     const { type, data } = asset;
     res.setHeader('Content-Type', type);
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'");
     res.setHeader('Accept-Ranges', 'bytes');
     // Chromium requests byte ranges when seeking inside a video.
     const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range);

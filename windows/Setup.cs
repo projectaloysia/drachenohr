@@ -13,15 +13,15 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Drachensinn · 龙之感知 Windows 安装程序")]
 [assembly: AssemblyProduct("Drachensinn")]
-[assembly: AssemblyVersion("0.6.1.0")]
+[assembly: AssemblyVersion("0.6.2.0")]
 
 internal static class Setup {
     const string Title = "Drachensinn · 龙之感知";
-    const string Marker = ".installed-0.6.1";
+    const string Marker = ".installed-0.6.2";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Parent = Path.Combine(Local, "Programs");
-    static readonly string Home = Path.Combine(Parent, "Drachensinn-0.6.1");
-    static readonly string Browser = Path.Combine(Parent, "Drachensinn-Browser-0.6.1");
+    static readonly string Home = Path.Combine(Parent, "Drachensinn-0.6.2");
+    static readonly string Browser = Path.Combine(Parent, "Drachensinn-Browser-0.6.2");
     static readonly string App = Path.Combine(Home,"Drachensinn.exe");
     static readonly Encoding Utf8 = new UTF8Encoding(false);
 
@@ -103,13 +103,13 @@ internal static class Setup {
     static void Shortcut(Environment.SpecialFolder folder) {
         string dir = Environment.GetFolderPath(folder);
         if (String.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
-        string link = Path.Combine(dir,"Drachensinn Companion 0.6.1.lnk");
+        string link = Path.Combine(dir,"Drachensinn Companion 0.6.2.lnk");
         if (File.Exists(link)) return;
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic shortcut = shell.CreateShortcut(link);
         shortcut.TargetPath = App;
         shortcut.WorkingDirectory = Home;
-        shortcut.Description = "龙之感知 0.6.1 · 浏览器声画扩展与可选本机 MCP";
+        shortcut.Description = "龙之感知 0.6.2 · 浏览器声画扩展与可选本机 MCP";
         shortcut.IconLocation = App + ",0";
         shortcut.Save();
     }
@@ -142,7 +142,7 @@ internal static class Setup {
         return result;
     }
     static void BrowserInstructions(Form f) {
-        var text = "扩展文件已就绪。请在 chrome://extensions/ 启用「开发者模式」，\n点击「加载已解压的扩展程序」。已加载 0.6.1 可跳过。\n\n" +
+        var text = "扩展文件已就绪。请在 chrome://extensions/ 启用「开发者模式」，\n点击「加载已解压的扩展程序」。已加载 0.6.2 可跳过。\n\n" +
                    Path.Combine(Browser,"extension") +
                    "\n\n刷新 B 站视频页。支持的页面默认提供含原声的 WebM 和独立 WAV。\n网页及获准访问的助手可读取片段，无需开启录音或桌面共享。\n\n是否复制扩展路径？";
         if (MessageBox.Show(f,text,Title,MessageBoxButtons.YesNo,MessageBoxIcon.Information) == DialogResult.Yes) {
@@ -170,7 +170,7 @@ internal static class Setup {
             var head = new Panel { BackColor = dark, Bounds = new Rectangle(0,0,565,90) };
             head.Controls.Add(new PictureBox {Image= f.Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(26,18,54,54)});
             head.Controls.Add(new Label {Text=Title, ForeColor=Color.White, Font = new Font(f.Font.FontFamily,16f,FontStyle.Bold), Bounds = new Rectangle(96,15,430,40)});
-            head.Controls.Add(new Label {Text="0.6.1    /    Windows x64    /    仅当前用户", ForeColor=Color.FromArgb(121,245,204), Bounds=new Rectangle(97,53,438,28)});
+            head.Controls.Add(new Label {Text="0.6.2    /    Windows x64    /    仅当前用户", ForeColor=Color.FromArgb(121,245,204), Bounds=new Rectangle(97,53,438,28)});
             var desc = new Label {Text=detected ? "检测到 Codex。只看 B 站视频，选择 Browser 即可。" : "B 站原页声画只需浏览器扩展，无需安装桌面组件。", Bounds = new Rectangle(26,108,520,28)};
             var lite = new RadioButton {Text="Browser    浏览器扩展", Checked=true, Bounds = new Rectangle(28,143,510,28)};
             var liteInfo = new Label {Text="仅解压 Chrome 扩展。包含 WebM 声画和 WAV 原声。", ForeColor=teal, Bounds = new Rectangle(47,174,490,25)};

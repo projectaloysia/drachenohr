@@ -4,7 +4,7 @@ param()
 $ErrorActionPreference = 'Stop'
 $src = $PSScriptRoot
 $root = (Get-Location).ProviderPath
-$workspace = Join-Path $root '.local/v061'
+$workspace = Join-Path $root '.local/v062'
 $work = Join-Path $workspace ('build-' + [guid]::NewGuid().ToString('N').Substring(0,8))
 $payload = Join-Path $work 'payload'
 $dist = Join-Path $workspace 'release'
@@ -69,7 +69,7 @@ $paths = @([IO.Directory]::EnumerateFiles($payload,'*',[IO.SearchOption]::AllDir
 Write-ReleaseArchive $archive $payload $paths
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
 [IO.File]::WriteAllText("$work\Payload.cs", ('internal static class Payload { internal const string Hash = "' + $hash + '"; }'))
-$name = 'drachensinn-companion-0.6.1-windows-x64.exe'
+$name = 'drachensinn-companion-0.6.2-windows-x64.exe'
 & $csc @common '/reference:Microsoft.CSharp.dll,System.IO.Compression.dll' "/resource:$archive,files.zip" "/out:$dist\$name" "$src\Setup.cs" "$src\ChromeHost.cs" "$work\Payload.cs"
 if ($LASTEXITCODE) {throw 'Failed to compile the installer.'}
 Get-FileHash -LiteralPath "$dist\$name" -Algorithm SHA256 | Format-List Path,Hash
