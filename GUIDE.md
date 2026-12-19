@@ -2,7 +2,7 @@
 
 ## 安装与网页版 GPT 实测
 
-桌面 Chrome 116+，建议使用近期稳定版。若拿到交付 ZIP，先解压到固定位置。若从源码运行，先在仓库根目录执行 `npm ci` 和 `npm run build`，生成 `dist/drachensinn/`。运行扩展本身不需要 Node.js 或 FFmpeg。
+桌面 Chrome 116+，建议使用近期稳定版。[下载 0.6.0 扩展 ZIP](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.0/drachensinn-browser-0.6.0.zip) 后解压到固定位置。若从源码运行，先在仓库根目录执行 `npm ci` 和 `npm run build`，生成 `dist/drachensinn/`。运行扩展本身不需要 Node.js 或 FFmpeg。
 
 1. 在官方 Chrome 工具连接的同一浏览器配置中打开 `chrome://extensions/`，启用开发者模式，选择「加载已解压的扩展程序」，选中含 `manifest.json` 的 `drachensinn` 目录。若原来加载的是本仓库的 `extension/`，构建后直接点该扩展的「重新加载」。从其他目录升级时，可将新版文件覆盖到原加载目录再重新加载。两版 ID 相同。确认显示 Drachensinn 0.6.0，刷新旧的 BV 页面。
 2. 在具备官方 Chrome、临时文件及视频理解能力的网页版 GPT 新对话中，只发送一句。

@@ -5,9 +5,11 @@ Drachensinn 让 AI 助手按原片时间轴理解视频。项目的目标是让�
 | 模块 | 功能 | 进度 |
 | --- | --- | --- |
 | **Drachenohr · 龙之耳** | 将原声切成带时间戳的独立 WAV 片段，供助手按顺序听取或跳到指定位置复听。 | [0.5.1 已发布](GUIDE.md) |
-| **Drachenauge · 龙之眼** | 在 B 站原页按同一时间轴生成独立 WebM 声画文件，按段读取、跳转或复查。 | [0.6.0 本地构建，待网页版 GPT 整体验收](EXPERIMENT.md) |
+| **Drachenauge · 龙之眼** | 在 B 站原页按同一时间轴生成独立 WebM 声画文件，按段读取、跳转或复查。 | [0.6.0 已发布](https://github.com/projectaloysia/drachensinn/releases/tag/v0.6.0) |
 
-## 试用 Drachensinn 0.6.0
+## 下载和使用 Drachensinn 0.6.0
+
+**[下载 Chrome 扩展 ZIP](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.0/drachensinn-browser-0.6.0.zip)** · [SHA-256 校验值](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.0/SHA256SUMS.txt) · [使用指南](GUIDE.md)
 
 1. 在桌面 Chrome 的 `chrome://extensions/` 开启开发者模式，选择「加载已解压的扩展程序」，选中 **`dist/drachensinn/`** 或交付 ZIP 解压后含 `manifest.json` 的目录。源码用户先运行 `npm ci` 和 `npm run build`（Node.js 22.14+）。沿用原扩展 ID，旧版升级见[使用指南](GUIDE.md)。
 2. 在能使用该 Chrome 和视频理解工具的网页版 GPT 新对话里，只发下面这句话。
@@ -16,7 +18,7 @@ Drachensinn 让 AI 助手按原片时间轴理解视频。项目的目标是让�
 
 首次安装默认开启。原页自动准备 WAV 和第一段带原声的视频，预取下一段。播放进度和正在读取的片段互相独立。暂停后仍能读完整片。关闭「同时提供视频片段」可只用 Drachenohr，开启「仅提供 WebM」可只用 Drachenauge，关闭「自动原声」释放两者。原页无需 Node.js 服务、FFmpeg、桌面伴侣或用户上传文件。
 
-**实测边界**　隔离 Chrome 已从示例原页读回并独立解码全部 16 段。当前 Codex 视频工具已分析其中第一段。官方 Chrome 工具另在演示页重组并校验了跨块视频。网页版 GPT 能否仅凭原链接自主发现、还原并分析，仍须在目标会话验证。见[五项验收记录](EXPERIMENT.md)与[页面协议](DRACHENAUGE.md)。
+**实测结果**　用户已反馈网页版 GPT 实机测试成功。隔离 Chrome 从示例原页读回并独立解码全部 16 段，Codex 视频工具分析了其中第一段。不同会话的工具权限和实际读取范围可能不同。见[五项验收记录](EXPERIMENT.md)与[页面协议](DRACHENAUGE.md)。
 
 **范围**　仅处理有权分享、可直接读取的 BV 视频，最长 20 分钟。音轨最大 48 MiB，画面源最大 512 MiB，需支持范围读取和 WebCodecs。页面脚本和获准使用该页的工具可读取片段。扩展不访问 ChatGPT 页面、不解析聊天、不使用剪贴板，自动模式不会录制麦克风、系统或标签页。
 
@@ -42,7 +44,7 @@ Windows x64 安装包提供 Browser 和 Companion 两种模式。没找到 Codex
 
 ## Browser quick start
 
-Drachensinn 0.6.0 pairs independent WAV tracks with self-contained VP9/Opus WebM clips. Build once and load `dist/drachensinn` as an unpacked Chrome extension. Open a supported public Bilibili BV link. The first segment is prepared automatically, including when paused. Browser-side reconstruction and local video analysis passed separate checks. The full ChatGPT web workflow still needs verification.
+Drachensinn 0.6.0 pairs independent WAV tracks with self-contained VP9/Opus WebM clips. [Download the Chrome extension](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.0/drachensinn-browser-0.6.0.zip), extract it and load the folder containing `manifest.json`. Open a supported public Bilibili BV link. The first segment is prepared automatically, including when paused. A user reported a successful test in ChatGPT on the web. Tool availability and coverage vary by session.
 
 Load the unpacked extension in Chrome 116+ and refresh any old tabs. Supported Bilibili videos get stable, timestamped WAV sources automatically. The current segment follows playback. End of playback, navigation and disabling audio release the sources. Page scripts and authorized browser tools can access these clips. The extension does not run on ChatGPT or write to the clipboard.
 
