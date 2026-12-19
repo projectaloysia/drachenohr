@@ -2,44 +2,61 @@ import { durationLabel, DEFAULT_SECONDS } from './duration.js';
 
 const $ = id => document.getElementById(id);
 
-// A persistent webpage preference, separate from per-capture permissions.
-async function initGlobalListening() {
+// Persistent page settings are independent of desktop capture permissions.
+async function initPageSettings() {
   const local = chrome.storage?.local;
   if (!local) return;
-  const toggle = $('globalListening');
+  const names = ['globalListening', 'videoClips', 'videoOnly'];
+  const enabled = (name, value) => name === 'videoOnly' ? value === true : value !== false;
+  const master = $('globalListening');
+  const video = $('videoClips');
+  const videoOnly = $('videoOnly');
   const error = $('global-error');
-  let saved;
-  function sync(value) {
-    saved = value !== false;
-    toggle.checked = saved;
+  const saved = {};
+  let saving = false;
+  function sync() {
+    master.checked = saved.globalListening;
+    master.disabled = saving;
+    // Show effective settings without overwriting the underlying preferences.
+    video.checked = master.checked && saved.videoClips;
+    video.disabled = saving || !master.checked;
+    videoOnly.checked = video.checked && saved.videoOnly;
+    videoOnly.disabled = saving || !video.checked;
   }
   chrome.storage.onChanged?.addListener((changes, area) => {
-    if (area === 'local' && changes.globalListening) sync(changes.globalListening.newValue);
+    if (area !== 'local') return;
+    for (const name of names) {
+      if (changes[name]) saved[name] = enabled(name, changes[name].newValue);
+    }
+    if (names.every(name => name in saved)) sync();
   });
   try {
-    const { globalListening } = await local.get('globalListening');
-    if (saved === undefined) sync(globalListening);
-    toggle.disabled = false;
+    const initial = await local.get(names);
+    for (const name of names) saved[name] ??= enabled(name, initial[name]);
+    sync();
   } catch {
-    error.textContent = '无法读取唤听设置，请重新打开扩展。';
+    error.textContent = '无法读取声画设置，请重新打开扩展。';
     error.hidden = false;
     return;
   }
-  toggle.addEventListener('change', async () => {
-    toggle.disabled = true;
+  for (const name of names) $(name).addEventListener('change', async () => {
+    saving = true;
+    master.disabled = video.disabled = videoOnly.disabled = true;
     error.hidden = true;
+    const value = $(name).checked;
     try {
-      await local.set({ globalListening: toggle.checked });
+      await local.set({ [name]: value });
+      saved[name] = value;
     } catch {
-      toggle.checked = saved;
-      error.textContent = '唤听设置未保存，请重试。';
+      error.textContent = '声画设置未保存，请重试。';
       error.hidden = false;
     } finally {
-      toggle.disabled = false;
+      saving = false;
+      sync();
     }
   });
 }
-initGlobalListening();
+initPageSettings();
 
 function setLimit(seconds) {
   $('limit').textContent = seconds;
@@ -109,7 +126,8 @@ function render(next) {
   status = next;
   $('title').textContent = active ? next.tabTitle || '采集中的标签页' : tab?.title || '当前标签页';
   $('title').title = $('title').textContent;
-  $('state').textContent = !active ? 'v' + (chrome.runtime.getManifest?.().version || '0.5.1') : paused ? '播放暂停' : '采集中';
+  $('state').textContent = active ? (paused ? '播放暂停' : '采集中')
+    : chrome.runtime.getManifest ? 'v' + chrome.runtime.getManifest().version : '桌面缓存关闭';
   $('state').classList.toggle('live', active);
   $('state').classList.toggle('paused', active && paused);
   setLimit(active ? next.seconds : DEFAULT_SECONDS);

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>龙之耳 · 同步播放器</title>
+    <title>Drachensinn · 声画同步播放器</title>
     <link rel="stylesheet" href="watch.css" />
     <link rel="stylesheet" href="timeline.css" />
     <script type="module" src="watch.js"></script>
@@ -11,12 +11,12 @@
   <body>
     <main>
       <header>
-        <b>◖ )))　Drachenohr　龙之耳</b>
-        <a target="_blank" rel="noreferrer" href="SOURCE_URL">B 站原视频 ↗</a>
+        <b>Drachensinn　龙之感知</b>
+        <a target="_blank" rel="noreferrer" href="SOURCE_URL">SOURCE_LABEL</a>
       </header>
       <div class="watch">
         <section aria-label="视频播放">
-          <video controls playsinline preload="auto" src="player.mp4" aria-label="原视频"></video>
+          <video controls playsinline preload="auto" src="SOURCE_VIDEO" aria-label="原视频"></video>
           <nav aria-label="视频进度">
             <button>开头</button>
             <button>中段</button>
@@ -25,9 +25,12 @@
             <button>跳转</button>
           </nav>
         </section>
-        <aside aria-label="视频独立音轨" data-drachenohr-track>正在准备原声…</aside>
+        <div class="tracks">
+          <aside aria-label="带原声的视频片段" data-drachenauge>正在准备声画…</aside>
+          <aside aria-label="视频独立音轨" data-drachenohr-track>正在准备原声…</aside>
+        </div>
       </div>
-      <footer>仅本机可用　·　视频原声随播放进度自动定位　·　关闭服务即停止提供文件</footer>
+      <footer>仅本机可用　·　声画和原声共用原片时间轴　·　关闭服务即停止提供文件</footer>
     </main>
   </body>
 </html>

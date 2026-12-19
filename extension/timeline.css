@@ -89,3 +89,89 @@
   outline: 2px solid #24ae92;
   outline-offset: -2px;
 }
+
+[data-drachenauge] {
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 12px;
+  font: 13px/1.55 system-ui, 'Microsoft YaHei', sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  color: inherit;
+}
+[data-drachenauge]:empty,
+[data-drachenauge] [hidden] {
+  display: none;
+}
+[data-drachenauge] .eye-header,
+[data-drachenauge] .eye-rail,
+[data-drachenauge] .eye-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  align-items: center;
+}
+[data-drachenauge] .eye-header strong {
+  font-size: 14px;
+}
+[data-drachenauge] .eye-rail {
+  position: relative;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 8px 0;
+  scrollbar-width: thin;
+}
+[data-drachenauge] button {
+  flex: none;
+  cursor: pointer;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  padding: 3px 8px;
+  min-width: 30px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+[data-drachenauge] button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+[data-drachenauge] button[aria-current] {
+  border-bottom-color: #1aad8d;
+}
+[data-drachenauge] button[aria-pressed=true] {
+  color: white;
+  background: #086f5d;
+}
+[data-drachenauge] button:enabled:hover,
+[data-drachenauge] :focus-visible {
+  outline: 2px solid #24ae92;
+  outline-offset: -2px;
+}
+[data-drachenauge] details {
+  margin-top: 6px;
+  font-size: 12px;
+}
+[data-drachenauge] summary {
+  display: list-item;
+  cursor: pointer;
+  list-style: revert;
+}
+[data-drachenauge] textarea {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  font: 12px/1.5 monospace;
+  overflow-wrap: anywhere;
+}

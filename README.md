@@ -5,31 +5,34 @@ Drachensinn 让 AI 助手按原片时间轴理解视频。项目的目标是让�
 | 模块 | 功能 | 进度 |
 | --- | --- | --- |
 | **Drachenohr · 龙之耳** | 将原声切成带时间戳的独立 WAV 片段，供助手按顺序听取或跳到指定位置复听。 | [0.5.1 已发布](GUIDE.md) |
-| **Drachenauge · 龙之眼** | 计划沿用相同的分段边界，提供保留原声、可独立解码的视频切片。 | [原型验证中，尚未发布](DRACHENAUGE.md) |
+| **Drachenauge · 龙之眼** | 在 B 站原页按同一时间轴生成独立 WebM 声画文件，按段读取、跳转或复查。 | [0.6.0 本地构建，待网页版 GPT 整体验收](EXPERIMENT.md) |
 
-## 下载 Drachenohr
+## 试用 Drachensinn 0.6.0
 
-**Drachenohr 0.5.1** · [Chrome 扩展](https://github.com/projectaloysia/drachensinn/releases/download/v0.5.1/Drachenohr-Browser-0.5.1.zip) · [Windows 安装包](https://github.com/projectaloysia/drachensinn/releases/download/v0.5.1/Drachenohr-Companion-0.5.1-windows-x64.exe) · [使用指南](GUIDE.md) · [测试记录](EXPERIMENT.md)
+1. 在桌面 Chrome 的 `chrome://extensions/` 开启开发者模式，选择「加载已解压的扩展程序」，选中 **`dist/drachensinn/`** 或交付 ZIP 解压后含 `manifest.json` 的目录。源码用户先运行 `npm ci` 和 `npm run build`（Node.js 22.14+）。沿用原扩展 ID，旧版升级见[使用指南](GUIDE.md)。
+2. 在能使用该 Chrome 和视频理解工具的网页版 GPT 新对话里，只发下面这句话。
 
-## 使用 Drachenohr
+> 你看看这个视频 https://www.bilibili.com/video/BV1XAULzKEse/
 
-打开支持的 B 站视频后，扩展会自动准备原声片段。快进或后退只改变当前位置，无需重新提取、复制或手动上传。扩展不在 ChatGPT 网页运行，不解析回复，也不接触剪贴板。
+首次安装默认开启。原页自动准备 WAV 和第一段带原声的视频，预取下一段。播放进度和正在读取的片段互相独立。暂停后仍能读完整片。关闭「同时提供视频片段」可只用 Drachenohr，开启「仅提供 WebM」可只用 Drachenauge，关闭「自动原声」释放两者。原页无需 Node.js 服务、FFmpeg、桌面伴侣或用户上传文件。
 
-1. 在桌面 Chrome 116+ 的 `chrome://extensions/` 中加载解压后的 Browser 目录或源码 [extension/](extension/)。从旧版升级时重新加载扩展，再刷新已有的 B 站和 ChatGPT 页面，退出旧脚本。
-2. 正常播放支持的视频即可。自动原声默认开启，保留之前明确关闭的设置。进度会自动跟随，暂停时保留定位，播放结束、换片或离开页面时释放。
-3. 在网页版 ChatGPT 里用官方 Chrome 工具观看同一视频，直接问内容即可。无需特殊提示词。模型对浏览器和原声的访问能力、实际读取了哪些片段，取决于本次任务。
+**实测边界**　隔离 Chrome 已从示例原页读回并独立解码全部 16 段。当前 Codex 视频工具已分析其中第一段。官方 Chrome 工具另在演示页重组并校验了跨块视频。网页版 GPT 能否仅凭原链接自主发现、还原并分析，仍须在目标会话验证。见[五项验收记录](EXPERIMENT.md)与[页面协议](DRACHENAUGE.md)。
 
-**范围**　支持可直接读取的 B 站 BV 短视频，最长 20 分钟，浏览器音轨最大 48 MiB。静态片段在视频页面可读，网页和获准访问的浏览器工具可能读取它们。仅使用有权分享的内容。读取失败不会自动改录系统、麦克风或标签页。
+**范围**　仅处理有权分享、可直接读取的 BV 视频，最长 20 分钟。音轨最大 48 MiB，画面源最大 512 MiB，需支持范围读取和 WebCodecs。页面脚本和获准使用该页的工具可读取片段。扩展不访问 ChatGPT 页面、不解析聊天、不使用剪贴板，自动模式不会录制麦克风、系统或标签页。
+
+**固定演示**　构建后运行 `npm run demo`，打开 [127.0.0.1:4318/eye/](http://127.0.0.1:4318/eye/)。无需扩展或 B 站访问。只提供仓库已有的演示素材，适合单独验证 Chrome 到助手的传输。
+
+**已发布的音频版**　Drachenohr 0.5.1 · [Chrome 扩展](https://github.com/projectaloysia/drachensinn/releases/download/v0.5.1/Drachenohr-Browser-0.5.1.zip) · [Windows 安装包](https://github.com/projectaloysia/drachensinn/releases/download/v0.5.1/Drachenohr-Companion-0.5.1-windows-x64.exe)。这两个旧包均不含 Drachenauge。
 
 ## 本机同步播放器
 
-原页未提供可读取的音轨时，可以另选独立播放器。使用 B 站原链接不需要这一步。需 Node.js 22.14+、yt-dlp 和 FFmpeg。后两项需自行安装并加入 PATH。
+原页媒体不可读时，可以另选独立播放器。源码构建后，需另装 yt-dlp 和 FFmpeg 并加入 PATH。
 
 ```sh
 npm run watch -- "https://www.bilibili.com/video/BV1qJUuzcEoi/"
 ```
 
-把命令输出的本机播放器地址交给 ChatGPT 的 Chrome 工具。标题和画面旁会显示同一套音轨控件。仅监听 127.0.0.1，使用随机地址，持有地址的本机客户端可读，按 Ctrl+C 停止。详见[限制和隐私](GUIDE.md)。
+把命令输出的本机播放器地址交给 ChatGPT 的 Chrome 工具。画面旁会显示相同的声画和 WAV 控件。仅监听 127.0.0.1，使用随机地址，持有地址的本机客户端可读，按 Ctrl+C 停止。详见[限制和隐私](GUIDE.md)。
 
 ## 可选桌面接入
 
@@ -39,7 +42,7 @@ Windows x64 安装包提供 Browser 和 Companion 两种模式。没找到 Codex
 
 ## Browser quick start
 
-Drachensinn aims to give AI assistants access to sound and images on a shared video timeline. **Drachenohr** (audio) is available in version 0.5.1. **[Drachenauge](DRACHENAUGE.md)** (video clips with synchronized audio) is still experimental and is not included in this release.
+Drachensinn 0.6.0 pairs independent WAV tracks with self-contained VP9/Opus WebM clips. Build once and load `dist/drachensinn` as an unpacked Chrome extension. Open a supported public Bilibili BV link. The first segment is prepared automatically, including when paused. Browser-side reconstruction and local video analysis passed separate checks. The full ChatGPT web workflow still needs verification.
 
 Load the unpacked extension in Chrome 116+ and refresh any old tabs. Supported Bilibili videos get stable, timestamped WAV sources automatically. The current segment follows playback. End of playback, navigation and disabling audio release the sources. Page scripts and authorized browser tools can access these clips. The extension does not run on ChatGPT or write to the clipboard.
 
@@ -47,10 +50,11 @@ The optional local player runs with `npm run watch -- "<public Bilibili BV URL>"
 
 ## Development
 
-Node.js 22.14+ and npm are required for the optional server and tests. The extension loads directly from source.
+Use Node.js 22.14+ and npm to build and test. The build bundles Mediabunny locally, includes its MPL-2.0 license and copies only extension assets to the output directory.
 
 ```sh
 npm ci
+npm run build
 npm test
 npm run test:chat
 npm run test:browser

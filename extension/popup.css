@@ -31,7 +31,8 @@ h1 span { margin-left: 3px; font-size: 12px; color: var(--muted); letter-spacing
 .listening { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
 .listening label { font-weight: 600; cursor: pointer; }
 .listening span { font-size: 12px; font-weight: 400; color: var(--muted); }
-#globalListening {
+.listening p + label { margin-top: 12px; }
+.listening input {
   appearance: none;
   width: 36px;
   height: 20px;
@@ -41,7 +42,7 @@ h1 span { margin-left: 3px; font-size: 12px; color: var(--muted); letter-spacing
   background: #496270;
   cursor: pointer;
 }
-#globalListening::before {
+.listening input::before {
   content: "";
   display: block;
   width: 14px;
@@ -49,13 +50,14 @@ h1 span { margin-left: 3px; font-size: 12px; color: var(--muted); letter-spacing
   border-radius: 50%;
   background: white;
 }
-#globalListening:checked { background: var(--mint); }
-#globalListening:checked::before { background: #082323; transform: translateX(16px); }
-#globalListening:disabled { opacity: .55; cursor: default; }
+.listening input:checked { background: var(--mint); }
+.listening input:checked::before { background: #082323; transform: translateX(16px); }
+.listening input:disabled { opacity: .55; cursor: default; }
+.listening label:has(:disabled) { color: var(--muted); cursor: default; }
 #global-error { color: var(--amber); }
 @media (forced-colors: active) {
-  #globalListening { appearance: auto; width: 20px; }
-  #globalListening::before { display: none; }
+  .listening input { appearance: auto; width: 20px; }
+  .listening input::before { display: none; }
 }
 
 svg {

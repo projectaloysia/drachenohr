@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { watchAssets } from '../src/watch.js';
 
 const host = '127.0.0.1:4318';
 const demoAssets = new Map([
@@ -13,6 +14,9 @@ const demoAssets = new Map([
 
 export function createDemo(extraAssets = []) {
   const assets = new Map(demoAssets);
+  for (const [name, [type, data]] of watchAssets({ demo: true })) {
+    assets.set('/eye/' + name, { type, data });
+  }
   for (const [url, path] of extraAssets) {
     assets.set(url, { type: 'text/javascript', data: readFileSync(path) });
   }
@@ -24,7 +28,7 @@ export function createDemo(extraAssets = []) {
     const { type, data } = asset;
     res.setHeader('Content-Type', type);
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'");
     res.setHeader('Accept-Ranges', 'bytes');
     // Chromium requests byte ranges when seeking inside a video.
     const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
@@ -42,6 +46,9 @@ export function createDemo(extraAssets = []) {
   });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  createDemo().listen(4318, '127.0.0.1', () => console.log(`Drachenohr demo at http://${host}/`));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  createDemo().listen(4318, '127.0.0.1', () => {
+    console.log(`Drachenauge 声画切片  http://${host}/eye/`);
+    console.log(`Drachenohr 听音演示  http://${host}/`);
+  });
 }

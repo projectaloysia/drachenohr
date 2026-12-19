@@ -1,6 +1,6 @@
 {
-  "name": "drachenohr",
-  "version": "0.5.1",
+  "name": "drachensinn",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,7 +16,8 @@
     "test:browser": "node tests/browser.js",
     "test:chat": "node tests/chat-browser.js",
     "test:extension": "node tests/extension-browser.js",
-    "pair": "node src/pair.js"
+    "pair": "node src/pair.js",
+    "build": "node src/build.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -24,6 +25,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
+    "mediabunny": "1.66.8",
     "playwright-core": "1.66.0"
   }
 }

@@ -148,11 +148,21 @@ function enqueue(task) {
   queue = result.catch(() => {});
   return result;
 }
+async function pageSettings() {
+  try {
+    const settings = await chrome.storage.local.get(['globalListening', 'videoClips', 'videoOnly']);
+    const globalListening = settings.globalListening !== false;
+    const videoClips = globalListening && settings.videoClips !== false;
+    return { globalListening, videoClips, videoOnly: videoClips && settings.videoOnly === true };
+  } catch {
+    return { globalListening: false, videoClips: false, videoOnly: false };
+  }
+}
 chrome.storage.onChanged?.addListener((changes, area) => {
-  const change = changes.globalListening;
-  if (area !== 'local' || !change || (change.oldValue !== false) === (change.newValue !== false)) return;
+  if (area !== 'local' || (!changes.globalListening && !changes.videoClips && !changes.videoOnly)) return;
+  const settings = pageSettings();
   enqueue(async () => {
-    const message = { target: 'bili', type: 'settings', globalListening: change.newValue !== false };
+    const message = { target: 'bili', type: 'settings', ...await settings };
     for (const { id } of await chrome.tabs.query({})) {
       if (Number.isInteger(id) && id >= 0)
         chrome.tabs.sendMessage(id, message, { frameId: 0 }).catch(() => {});
@@ -162,9 +172,7 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.target === 'bili' && message.type === 'settings' && sender?.id === chrome.runtime.id &&
       sender.frameId === 0 && sender.url?.startsWith('https://www.bilibili.com/video/')) {
-    chrome.storage.local.get('globalListening').then(
-      result => respond({ globalListening: result.globalListening !== false }),
-      () => respond({ globalListening: false }));
+    pageSettings().then(respond);
     return true;
   }
   if (message.target === 'worker' && message.type === 'player-ended' && sender?.tab && sender.frameId === 0) {

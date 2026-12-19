@@ -19,7 +19,28 @@
 
 **目标体验**　用户只给一个受支持的 B 站 BV 原链接，Chrome 打开后，助手能发现带原片时间戳的独立声画片段，按顺序读完整片，也能直接复查任意一段。用户无需手工截取、上传或发送触发标记。保留现有静态 WAV 和纯听音路径。
 
-**当前结论**　两端分别可行。现有扩展已能让 Chrome 工具读出 WAV 的 Base64，当前 Work 环境已能把 Base64 还原成 MP4/WebM，交给视频工具取得带时间戳的画面和音频。**尚未跑通真实视频从 Chrome 页面跨到 Work 的整条链路，也未验证 B 站原页自动生成独立视频切片。** 本文是实现提案，不代表已发布功能。
+**0.6.0 实现状态**　原页扩展和本机播放器均已生成真实声画切片。隔离 Chrome 还原的原页 WebM 已交给当前 Codex 视频工具。通过官方 Chrome 工具读回演示页数据的测试也已完成。网页版 GPT 新对话仅凭普通 BV 链接完成全程仍待验证。详见[分项实测](EXPERIMENT.md)和[直接试用](GUIDE.md)。
+
+### 现行页面接口
+
+视频区为 `aside[data-drachenauge]`，和原有 `[data-drachenohr-track]` 并列。Chrome 可直接使用具名的段号按钮和「下一段」，不需要向网站注入任何脚本。字段使用只读 textarea 的 `.value`，每次只取一块。
+
+| 位置 | 内容 |
+| --- | --- |
+| `textarea[data-manifest]` | JSON，包括 `schema: "drachenauge/1"`、`durationMs`、`segmentCount`、`segments`。所有区间在编码完成前即可定位。 |
+| 视频区 `data-clip` | 当前段 JSON。下文第 4 节的字段加 `sha256`。只有产出文件后才有代次、长度、块数和摘要。 |
+| `button[data-segment="2"]` | 选择第 2 段。按钮 `aria-current="time"` 表示播放处，`aria-pressed="true"` 表示在读段。另有 `data-prev`、`data-next`、`data-playhead`、`data-retry`。 |
+| `textarea[data-segment="2"][data-chunk="1"]` | 第 2 段第 1 块。每个字段标注 `data-generation`、`data-chunk-count`、`data-start-ms`、`data-end-ms`。 |
+
+分段状态为 `idle`、`loading`、`cached`、`ready`、`error`。选择已预取的 `cached` 段会直接变为 `ready`。选段后以视频区的 `data-segment` 和 `data-state="ready"` 为准，再读取该段数据。分块绑定本次会话和文件摘要，最后核对完整 SHA-256。播放进度不触发自动换段。只缓存所选段和相邻段的压缩字节，仅所选段持有 Base64 字段。
+
+### 实现取舍
+
+[来源模块](extension/bili-source.js) 从资源计时记录中分别识别音视频，核对公开分集信息。只有确认 BV、分集、cid 和长度匹配才准备视频。[编码模块](extension/encode.js) 借助本地打包的 [Mediabunny 读取接口](https://mediabunny.dev/guide/media-sinks) 和 [写入接口](https://mediabunny.dev/guide/media-sources) 驱动 WebCodecs。按字节范围读取初始化信息、关键帧和媒体数据，复用解复用器和最多 12 MiB 的读取缓存。分片 MP4 缺少总时长时用分集、PCM 长度和帧覆盖检查，避免为了计算时长在首段之前扫描整个文件。远距离跳转可能仍需读取中间片段。
+
+15 fps 依原片显示时间采样，长边最多 640、短边最多 360 像素，按比例缩放。非关键帧边界也重新编码为独立 VP9 流，目标 240 kbps。WAV 同源单声道 PCM 重采样到 48 kHz 后编码为 32 kbps Opus，避免预跳样本的时基歧义。每个输出独立归零。音频编码可能有少量末尾填充，原片时间一律按清单映射。
+
+以下第 1–5 节保留 0.5.1 时的原始实验和设计建议。实际交付使用上面的统一浏览器编码路径，FFmpeg 只参与可选本机播放器的源准备和开发验收。
 
 ## 1. 先理解接口边界
 

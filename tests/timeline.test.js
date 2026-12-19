@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { partition, snapshot, displayTime } from '../extension/timeline.js';
-import { audioSource, pageId } from '../extension/bili-source.js';
+import { audioSource, videoSource, pageId } from '../extension/bili-source.js';
 import { sourceUrl, watchServer } from '../src/watch.js';
 
 const video = 'https://www.bilibili.com/video/BV1qJUuzcEoi/';
@@ -48,6 +48,9 @@ test('only HTTPS audio from allowed media hosts, never lookalikes or arbitrary p
   ])
     assert.equal(audioSource(url + path), null);
   assert.equal(audioSource('https://test.bilivideo.com/456-1-100022.m4s'), null);
+  assert.equal(videoSource('https://test.bilivideo.com/456-1-30016.m4s?x=1').cid, '456');
+  assert.equal(videoSource('https://test.bilivideo.com/456-1-30216.m4s'), null);
+  assert.equal(videoSource('https://bilivideo.com.invalid/456-1-30016.m4s'), null);
 });
 test('page identity includes part and excludes tracking; CLI restricts URL to single BV video', () => {
   assert.equal(pageId(video + '?p=2&tracking=1'), 'BV1qJUuzcEoi:2');
@@ -76,6 +79,11 @@ test('local player isolates each session, honours ranges and serves no files out
   assert.equal(response.headers.get('content-range'), 'bytes 2-4/6');
   assert.equal(await response.text(), 'cde');
   assert.equal((await get('player.mp4', { headers: { Range: 'bytes=9-' } })).status, 416);
-  assert.equal((await get('timeline.js')).status, 200);
-  assert.match(await (await get('')).text(), /BV1qJUuzcEoi/);
+  for (const file of ['timeline.js', 'eye.js', 'encode.js'])
+    assert.equal((await get(file)).status, 200);
+  const html = await (await get('')).text();
+  assert.match(html, /BV1qJUuzcEoi/);
+  assert.match(html, /data-drachenauge/);
+  assert.match(html, /src="player\.mp4"/);
+  assert.doesNotMatch(html, /SOURCE_|scenes\.webm/);
 });

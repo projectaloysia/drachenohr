@@ -3,21 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Drachenohr · 龙之耳</title>
+    <title>Drachensinn · 龙之感知</title>
     <link rel="stylesheet" href="popup.css" />
     <script type="module" src="popup.js"></script>
   </head>
   <body>
     <header>
       <img src="icon.svg" alt="" width="34" height="34" />
-      <h1>Drachenohr <span>龙之耳</span></h1>
+      <h1>Drachensinn <span>龙之感知</span></h1>
       <span id="state" role="status">桌面缓存关闭</span>
     </header>
 
     <main>
-      <section class="listening" aria-label="视频原声">
+      <section class="listening" aria-label="B 站声画片段">
         <label class="row" for="globalListening">
-          自动原声 <span>B 站</span>
+          自动原声 <span>B 站 · 总开关</span>
           <input
             type="checkbox"
             role="switch"
@@ -28,8 +28,34 @@
           />
         </label>
         <p id="global-hint">
-          打开支持的视频即准备原声，随进度定位。视频页和获准访问它的助手可读取。播放结束自动释放。
+          打开支持的视频后，本机自动准备片段。视频页和获准访问的助手可读取。播完或关闭总开关时释放。
         </p>
+        <label class="row" for="videoClips">
+          同时提供视频片段 <span>含原声</span>
+          <input
+            type="checkbox"
+            role="switch"
+            id="videoClips"
+            disabled
+            aria-label="同时提供视频片段"
+            aria-describedby="video-hint"
+          />
+        </label>
+        <p id="video-hint">
+          读取视频流会增加网络流量。关闭此项后只提供 WAV 原声。
+        </p>
+        <label class="row" for="videoOnly">
+          仅提供 WebM <span>节省内存</span>
+          <input
+            type="checkbox"
+            role="switch"
+            id="videoOnly"
+            disabled
+            aria-label="仅提供 WebM"
+            aria-describedby="video-only-hint"
+          />
+        </label>
+        <p id="video-only-hint">视频仍含原声，不再单独生成 WAV 片段。</p>
         <p id="global-error" role="alert" hidden></p>
       </section>
 

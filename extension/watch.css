@@ -36,9 +36,15 @@ a {
 }
 .watch {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 354px;
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 32%);
   gap: 20px;
   align-items: start;
+}
+.tracks {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
 }
 video {
   width: 100%;
@@ -51,8 +57,8 @@ video {
 nav {
   margin-top: 14px;
 }
-button,
-input {
+nav button,
+nav input {
   font: inherit;
   background: #1b3441;
   border: 1px solid #294b5c;
@@ -60,16 +66,16 @@ input {
   color: inherit;
   padding: 7px 13px;
 }
-button {
+nav button {
   cursor: pointer;
 }
-button:hover {
+nav button:hover {
   background: #2a4b58;
 }
-label {
+nav label {
   margin-left: auto;
 }
-input {
+nav input {
   width: 76px;
 }
 footer {
@@ -87,8 +93,8 @@ footer {
   nav {
     gap: 6px;
   }
-  button,
-  input {
+  nav button,
+  nav input {
     padding: 6px;
   }
   video {

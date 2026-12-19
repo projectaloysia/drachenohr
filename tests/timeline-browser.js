@@ -3,6 +3,7 @@ import { chromium } from 'playwright-core';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 const ext = resolve(process.env.TEST_EXTENSION || 'extension');
 const live = process.env.TEST_BILI_LIVE === '1';
@@ -22,6 +23,9 @@ const context = await chromium.launchPersistentContext('', {
 });
 try {
   const signal = [];
+  let allowVideo = false;
+  let wrongEpisodeReads = 0;
+  let reads = 0;
   const sw = context.serviceWorkers()[0] || (await context.waitForEvent('serviceworker'));
   const toggle = (enabled) =>
     sw.evaluate((value) => chrome.storage.local.set({ globalListening: value }), enabled);
@@ -46,8 +50,32 @@ try {
       if (url === target)
         return r.fulfill({
           contentType: 'text/html',
-          body: '<video width="640" preload="auto" src="/demo.webm"></video><script>fetch("https://test.bilivideo.com/42-1-30280.m4s").then(r=>r.arrayBuffer())</script>'
+          body: '<video width="640" preload="auto" src="/demo.webm"></video><script>' +
+            'for (const path of ["42-1-30280","42-1-30016","43-1-30280","43-1-30016"]) ' +
+            'fetch("https://test.bilivideo.com/"+path+".m4s").then(r=>r.arrayBuffer())</script>'
         });
+      const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range' };
+      if (url === 'https://api.bilibili.com/x/web-interface/view?bvid=' + bv)
+        return r.fulfill({
+          headers: cors,
+          json: { code: 0, data: { bvid: bv, pages: [{ page: 1, cid: 42, duration: 24 }] } }
+        });
+      if (url.includes('test.bilivideo.com/43-')) {
+        wrongEpisodeReads++;
+        return r.fulfill({ headers: cors, body: bytes });
+      }
+      if (url.endsWith('/42-1-30016.m4s')) {
+        const range = /^bytes=(\d+)-(\d+)$/.exec(r.request().headers().range);
+        if (!range) return r.fulfill({ headers: cors, body: video });
+        reads++;
+        if (!allowVideo) return r.fulfill({ headers: cors, status: 503 });
+        const [start, end] = range.slice(1).map(Number);
+        return r.fulfill({
+          status: 206,
+          headers: { ...cors, 'Content-Range': 'bytes ' + start + '-' + end + '/' + video.length },
+          body: video.subarray(start, end + 1)
+        });
+      }
       if (url.endsWith('/demo.webm')) {
         const start = Number(
           r
@@ -189,6 +217,22 @@ try {
     total += (wav.length - 44) / 32;
   }
   assert.ok(Math.abs(total / 1000 - length) < 1);
+  const eye = page.locator('[data-drachenauge]');
+  if (!live) {
+    // A preloaded episode of identical length must not be selected. A
+    // failed Range request must leave WAV intact and support an in-place retry.
+    await eye.locator('[data-retry]').waitFor({ state: 'visible' });
+    assert.equal(wrongEpisodeReads, 2);
+    assert.equal(reads, 1);
+    assert.equal(await eye.locator('[data-chunk]').count(), 0);
+    allowVideo = true;
+    await eye.locator('[data-retry]').click();
+  }
+  const ready = (i) => page.locator('[data-drachenauge][data-segment="' + i + '"][data-state=ready]')
+    .waitFor({ state: 'attached' });
+  await ready(1);
+  const heldChunk = await eye.locator('textarea[data-chunk="1"]').elementHandle();
+  const firstGeneration = await eye.getAttribute('data-generation');
   if (process.env.TEST_REFERENCE_PCM && live) {
     const original = await readFile(process.env.TEST_REFERENCE_PCM);
     const out = Buffer.concat(pcm);
@@ -252,9 +296,63 @@ try {
   }
   assert.equal(new Set(hashes).size, 3);
   assert.deepEqual(first, await read(rows.first()));
+  assert.equal(await eye.getAttribute('data-generation'), firstGeneration);
+  assert.equal(await eye.getAttribute('data-segment'), '1');
+  const all = process.env.TEST_EYE_ALL === '1';
+  for (const i of all ? Array.from({ length: n }, (_, j) => j + 1) : [1, n, 2]) {
+    if (i > 1) await eye.locator('button[data-segment="' + i + '"]').click();
+    await ready(i);
+    const manifest = JSON.parse(await eye.locator('[data-manifest]').inputValue());
+    const clip = manifest.segments[i - 1];
+    assert.equal(manifest.schema, 'drachenauge/1');
+    assert.equal(manifest.durationMs, total);
+    assert.equal(manifest.segmentCount, n);
+    assert.equal(clip.index, i);
+    assert.equal(clip.startMs, Number(await panel.locator('li').nth(i - 1).getAttribute('data-start-ms')));
+    assert.equal(clip.endMs, Number(await panel.locator('li').nth(i - 1).getAttribute('data-end-ms')));
+    const chunks = [];
+    for (let j = 1; j <= clip.chunkCount; j++) {
+      const field = eye.locator('textarea[readonly][data-segment="' + i + '"][data-chunk="' + j + '"]');
+      assert.equal(await field.getAttribute('data-generation'), clip.generation);
+      const value = await field.inputValue();
+      assert.equal(value.length, Math.min(190000, clip.base64Chars - (j - 1) * 190000));
+      chunks.push(value);
+    }
+    const bytes = Buffer.from(chunks.join(''), 'base64');
+    assert.equal(bytes.length, clip.bytes);
+    assert.equal(bytes.readUInt32BE(), 0x1a45dfa3);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), clip.sha256);
+    assert.equal(await eye.getAttribute('data-generation'), clip.generation);
+    if (all) execFileSync(process.env.DRACHENOHR_FFMPEG || 'ffmpeg',
+      ['-v', 'error', '-xerror', '-i', 'pipe:0', '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'],
+      { input: bytes, windowsHide: true });
+    console.log('Verified WebM', i, clip.startMs, clip.endMs, clip.bytes, clip.chunkCount);
+  }
+  assert.equal(await heldChunk.evaluate((field) => field.value), '');
+  const selected = await eye.locator('textarea[data-chunk="1"]').elementHandle();
+  if (!live) {
+    const heldWav = await panel.locator('textarea').first().elementHandle();
+    const generation = await eye.getAttribute('data-generation');
+    await sw.evaluate(() => chrome.storage.local.set({ videoOnly: true }));
+    await panel.waitFor({ state: 'detached' });
+    assert.equal(await heldWav.evaluate((field) => field.value), '');
+    assert.equal(await eye.getAttribute('data-generation'), generation);
+    await sw.evaluate(() => chrome.storage.local.set({ videoOnly: false }));
+    await current.waitFor({ state: 'attached' });
+    assert.equal(await eye.getAttribute('data-generation'), generation);
+    assert.deepEqual(first, await read(rows.first()));
+  }
+  await sw.evaluate(() => chrome.storage.local.set({ videoClips: false }));
+  await eye.waitFor({ state: 'detached' });
+  assert.equal(await selected.evaluate((field) => field.value), '');
+  assert.deepEqual(first, await read(rows.first()));
+  await sw.evaluate(() => chrome.storage.local.set({ videoClips: true }));
+  await ready(1);
+  assert.notEqual(await eye.getAttribute('data-generation'), firstGeneration);
   assert.equal(context.pages().filter((p) => p.url().includes('listen.html')).length, 0);
   if (!live) {
-    assert.equal(signal.length, 2);
+    // Initial page request, automatic audio, re-enabling video after WAV-only.
+    assert.equal(signal.length, 3);
     // The plain file view must be independently readable in small blocks.
     // Check exact round trip against the built-in audio preview.
     const row = panel.locator('li').first();
@@ -283,16 +381,20 @@ try {
       await el.play();
     });
     await panel.waitFor({ state: 'detached' });
+    await eye.waitFor({ state: 'detached' });
     assert.equal(await held.getAttribute('src'), null);
     assert.equal(await heldText.evaluate((el) => el.value), '');
     await player.evaluate((el) => (el.currentTime = 0));
     await current.waitFor({ state: 'attached' });
     await toggle(false);
     await panel.waitFor({ state: 'detached' });
+    await sw.evaluate(() => chrome.storage.local.set({ videoOnly: true }));
     await toggle(true);
-    await current.waitFor({ state: 'attached' });
+    await ready(1);
+    assert.equal(await panel.count(), 0);
     await page.evaluate(() => history.pushState({}, '', location.pathname + '?p=2'));
     await panel.locator('audio').first().waitFor({ state: 'detached' });
+    await eye.waitFor({ state: 'detached' });
   }
   await toggle(false);
   await panel.waitFor({ state: 'detached' });

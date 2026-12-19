@@ -109,29 +109,46 @@ async function prepare(url, dir, signal) {
   return { video: await readFile(join(dir, 'player.mp4')), pcm };
 }
 
-export function watchServer(url, { video, pcm }) {
-  const key = '/' + randomBytes(18).toString('hex') + '/';
-  const assets = new Map([
-    ['player.mp4', ['video/mp4', video]],
-    ['samples.pcm', ['application/octet-stream', pcm]]
-  ]);
+// The fixed demo and each private player share only these static assets.
+export function watchAssets({ demo = false, url }) {
+  const assets = new Map();
   for (const name of [
     'timeline.js',
     'duration.js',
     'buffer.js',
+    'eye.js',
+    'encode.js',
+    'media.js',
     'timeline.css',
     'watch.js',
     'watch.css',
     'watch.html'
   ]) {
-    const bytes = readFileSync(new URL('../extension/' + name, import.meta.url));
-    if (name === 'watch.html')
-      assets.set('', [
-        'text/html; charset=utf-8',
-        Buffer.from(bytes.toString().replaceAll('SOURCE_URL', sourceUrl(url)))
-      ]);
-    else assets.set(name, [name.endsWith('css') ? 'text/css' : 'text/javascript', bytes]);
+    let bytes;
+    try {
+      bytes = readFileSync(new URL('../extension/' + name, import.meta.url));
+    } catch (error) {
+      // Keep WAV playback available in a checkout before npm run build.
+      if (name === 'media.js' && error.code === 'ENOENT') continue;
+      throw error;
+    }
+    if (name === 'watch.html') {
+      const html = bytes
+        .toString()
+        .replace('SOURCE_URL', demo ? '/' : sourceUrl(url))
+        .replace('SOURCE_LABEL', demo ? '听音演示 ↗' : 'B 站原视频 ↗')
+        .replace('SOURCE_VIDEO', demo ? '/scenes.webm' : 'player.mp4');
+      assets.set('', ['text/html; charset=utf-8', Buffer.from(html)]);
+    } else assets.set(name, [name.endsWith('css') ? 'text/css' : 'text/javascript', bytes]);
   }
+  return assets;
+}
+
+export function watchServer(url, { video, pcm }) {
+  const key = '/' + randomBytes(18).toString('hex') + '/';
+  const assets = watchAssets({ url });
+  assets.set('player.mp4', ['video/mp4', video]);
+  assets.set('samples.pcm', ['application/octet-stream', pcm]);
   let host;
   const server = createServer((req, res) => {
     const asset = req.url.startsWith(key) && assets.get(req.url.slice(key.length));
@@ -152,7 +169,7 @@ export function watchServer(url, { video, pcm }) {
       'Referrer-Policy': 'no-referrer',
       'Cross-Origin-Resource-Policy': 'same-origin',
       'Content-Security-Policy':
-        "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+        "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
     };
     if (range) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + data.length;
     res
