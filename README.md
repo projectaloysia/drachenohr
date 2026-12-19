@@ -16,6 +16,8 @@ Drachensinn 让多模态 AI 助手在 B 站视频原页看画面、听原声。�
 
 助手打开原页后，扩展会自动准备首段声画、预取下一段，并生成独立音频列表。无需手动选段、下载或上传视频。首次访问站点时客户端可能请求权限。
 
+**Windows Work 已有用户实测通过。** 普通 BV 链接触发了首段 9 秒的逐秒画面和对应原声。Chrome 负责从 WebM 解码 JPEG，助手同时读取同一时间轴的 WAV。这条路径使用默认的两种输出，无需安装 Node.js、FFmpeg 或 Companion。[实测记录](EXPERIMENT.md)
+
 **遇到「没有共享录音」提示时**，检查助手是否使用了装有扩展的外部 Chrome、是否读到了原页的「独立 WebM 视频片段（含原声）」。这些文件已经包含声音，无需开启录音共享。[Windows Companion](#windows-companion) 是可选的同机文件交接方式。
 
 **能听到声音但没有画面时**，桌面技能可以展开原页的「WebM 解码画面」。Chrome 直接从正在读取的 WebM 逐秒取帧，显示原片时间，也可以定位到某一帧。原播放器可以保持暂停。这个功能按需运行，收起后释放图片。
@@ -59,7 +61,7 @@ Windows x64 安装器未签名，默认 Browser 模式只解压扩展。选择 C
 
 Drachensinn 0.6.2 combines synchronized WebM video with standalone WAV audio in one Chrome extension. [Download the browser ZIP](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.2/drachensinn-browser-0.6.2.zip), extract it and load the folder containing `manifest.json` in Chrome 116+. Share a supported public Bilibili BV link with a session that has access to the official Chrome tool and video understanding. Both outputs are enabled by default. You can also choose WebM only or WAV only.
 
-On Windows, connect the external Chrome profile to ChatGPT Desktop. The optional plugin helps Work discover the original audio and video. Local MCP clients can use Windows Companion for verified temporary file transfer. Tool availability, permissions and automatic skill selection vary by session. See the [test results](EXPERIMENT.md) for coverage.
+On Windows, connect the external Chrome profile to ChatGPT Desktop. The plugin helps Work discover the original audio and video. A user confirmed that a plain BV link produced decoded frames and synchronized WAV audio for the first nine seconds without a local Node.js installation. Local MCP clients can also use Windows Companion for verified temporary file transfer. Tool availability, permissions and automatic skill selection vary by session. See the [test results](EXPERIMENT.md) for coverage.
 
 Page scripts and authorized browser tools can read the clips. Use only media you have permission to share. The extension does not run on ChatGPT pages or use the clipboard.
 

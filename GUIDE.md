@@ -8,6 +8,8 @@
 
 ## ChatGPT Windows 桌面端
 
+建议使用 0.6.2 扩展与同版本插件，保留默认的 WebM 和 WAV 两种输出。用户已实测普通链接可在 Work 中自动取得首段逐秒 JPEG 和 WAV 原声。此路径不需要安装 Companion、Node.js 或 FFmpeg。
+
 1. 在新版 ChatGPT 桌面应用的「设置 → 电脑操作」中确认 Google Chrome 已连接。将官方 ChatGPT 扩展和 Drachensinn 装在同一 Chrome 配置中。[外部 Chrome](https://learn.chatgpt.com/docs/chrome-extension) 与[内置浏览器](https://help.openai.com/en/articles/20001277-using-the-built-in-browser-in-the-chatgpt-desktop-app) 的扩展配置独立。
 2. 若会话只看截图或提示没有共享录音，可以在「插件」中用「添加 ZIP」导入并启用 `drachensinn-plugin-0.6.2.zip`。该 ZIP 原样导入，无需解压。若桌面端未显示导入入口，可在同账号、同工作区的网页版使用[插件导入](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)。支持[独立技能上传](https://help.openai.com/en/articles/20001066-skills-in-chatgpt)的账号也可改选 `drachensinn-skill-0.6.2.zip`。任选一种。Chrome 0.6.0 的分块也可复用。
 3. 在 Windows App 的 ChatGPT **Work** 中新建具备官方 Chrome、临时文件和[视频理解](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding)能力的对话。账号、工作区、模型和会话模式会影响可用工具。使用普通链接测试时不指定插件、浏览器或时间点。首次站点访问仍可能要求授权。
