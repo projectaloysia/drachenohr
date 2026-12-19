@@ -1,15 +1,28 @@
-# Drachensinn 龙之感知 · 0.6.0 使用指南
+# Drachensinn 龙之感知 · 0.6.1 使用指南
 
-## 安装与网页版 GPT 实测
+## 安装 Chrome 扩展
 
-桌面 Chrome 116+，建议使用近期稳定版。[下载 0.6.0 扩展 ZIP](https://github.com/projectaloysia/drachensinn/releases/download/v0.6.0/drachensinn-browser-0.6.0.zip) 后解压到固定位置。若从源码运行，先在仓库根目录执行 `npm ci` 和 `npm run build`，生成 `dist/drachensinn/`。运行扩展本身不需要 Node.js 或 FFmpeg。
+使用桌面 Chrome 116+，建议使用近期稳定版。将 `drachensinn-browser-0.6.1.zip` 解压到固定位置。若从源码运行，先在仓库根目录执行 `npm ci` 和 `npm run build`，生成 `dist/drachensinn/`。运行扩展本身不需要 Node.js 或 FFmpeg。
 
-1. 在官方 Chrome 工具连接的同一浏览器配置中打开 `chrome://extensions/`，启用开发者模式，选择「加载已解压的扩展程序」，选中含 `manifest.json` 的 `drachensinn` 目录。若原来加载的是本仓库的 `extension/`，构建后直接点该扩展的「重新加载」。从其他目录升级时，可将新版文件覆盖到原加载目录再重新加载。两版 ID 相同。确认显示 Drachensinn 0.6.0，刷新旧的 BV 页面。
-2. 在具备官方 Chrome、临时文件及视频理解能力的网页版 GPT 新对话中，只发送一句。
+在官方 Chrome 工具连接的同一浏览器配置中打开 `chrome://extensions/`，启用开发者模式，选择「加载已解压的扩展程序」，选中含 `manifest.json` 的 `drachensinn` 目录。若原来加载的是本仓库的 `extension/`，构建后直接点该扩展的「重新加载」。从独立 ZIP 升级时，可在原加载目录更新文件再重新加载。不要覆盖安装器管理的目录。扩展 ID 保持不变。刷新已打开的 BV 页面。
+
+## ChatGPT Windows 桌面端
+
+1. 在新版 ChatGPT 桌面应用的「设置 → 电脑操作」中确认 Google Chrome 已连接。将官方 ChatGPT 扩展和 Drachensinn 装在同一 Chrome 配置中。[外部 Chrome](https://learn.chatgpt.com/docs/chrome-extension) 与[内置浏览器](https://help.openai.com/en/articles/20001277-using-the-built-in-browser-in-the-chatgpt-desktop-app) 的扩展配置独立。
+2. 若会话只看截图或提示没有共享录音，可以在「插件」中用「添加 ZIP」导入并启用 `drachensinn-plugin-0.6.1.zip`。该 ZIP 原样导入，无需解压。若桌面端未显示导入入口，可在同账号、同工作区的网页版使用[插件导入](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)。支持[独立技能上传](https://help.openai.com/en/articles/20001066-skills-in-chatgpt)的账号也可改选 `drachensinn-skill-0.6.1.zip`。任选一种。Chrome 0.6.0 的分块也可复用。
+3. 在 Windows App 的 ChatGPT **Work** 中新建具备官方 Chrome、临时文件和[视频理解](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding)能力的对话。账号、工作区、模型和会话模式会影响可用工具。使用普通链接测试时不指定插件、浏览器或时间点。首次站点访问仍可能要求授权。
+
+## 发送普通链接
+
+在网页版或 Windows App 中发送一句。
 
 > 你看看这个视频 https://www.bilibili.com/video/BV1XAULzKEse/
 
-3. 观察助手是否自行发现「视频片段 · 含原声」、还原独立 WebM、实际取得某段画面和音频。示例实测共 16 段。仅看到网页、截图、字幕或 WAV 不能确认声画链路。若需要记录失败位置，只记步骤、段号和时间，避免分享原始数据、临时地址或私人会话。
+观察助手是否自行发现「独立 WebM 视频片段（含原声）」、还原文件、实际取得画面和音频。示例实测共 16 段。仅看到网页、截图、字幕或 WAV 不能确认声画链路。若需要记录失败位置，只记步骤、段号和时间，避免分享原始数据、临时地址或私人会话。
+
+**提示没有共享录音时**　原页声画不依赖录音。先看外部 Chrome 的 BV 原页是否有 WebM 就绪提示，再检查会话是否能读取分块并处理临时 WebM。不要为解决此提示开启麦克风或系统采集。
+
+**文件交接**　能直接在视频工具的工作环境还原文件时，无需安装 Companion。如果同一台电脑上的浏览器和文件工具无法直接交换数据，技能可用本机 `watch_bilibili` 工具或 Node.js 22.14+ 运行附带的接收脚本。助手在独立标签页将本段数据交给临时的 127.0.0.1 表单。仅接受符合预期大小及 SHA-256 的单段 WebM，单段上限 4 MiB。表单最长等待 5 分钟，成功后立即关停监听，正常运行时约 10 分钟清理临时文件。进程异常退出可能残留文件。云端会话无法直接读取本机文件时，这一备用路径不适用。请只对有权分享的内容使用视频理解工具，交给工具的文件可能上传。
 
 独立排查传输时，构建后运行 `npm run demo`，在另一个对话中使用同样的普通问题，把链接换成 [本机声画演示](http://127.0.0.1:4318/eye/)。此页使用仓库已有的约 24 秒演示片，无需安装扩展。第二段从 9 秒到 18 秒，包含场景和声音变化，本次实测分为两块。浏览器必须与服务在同一台机器上。按 Ctrl+C 关闭自己启动的服务。
 
@@ -40,13 +53,15 @@
 npm run watch -- "https://www.bilibili.com/video/BV1qJUuzcEoi/"
 ```
 
-使用已构建的 0.6.0 源码目录。旧版 Windows Companion 内置的是 0.5.1 播放器。yt-dlp 和 FFmpeg 需另装，确保在 PATH 中，或设置环境变量 `DRACHENOHR_YTDLP` 和 `DRACHENOHR_FFMPEG` 指向可执行文件。
+使用已构建的源码目录或 0.6.1 Companion 安装目录下的 `.\node.exe src/watch.js "视频链接"`。yt-dlp 和 FFmpeg 需另装，确保在 PATH 中，或设置环境变量 `DRACHENOHR_YTDLP` 和 `DRACHENOHR_FFMPEG` 指向可执行文件。
 
 程序自动获取单个视频的 H.264 画面（最高 720p）与 M4A 原声，每个媒体文件上限 160 MiB。最长 20 分钟。先在独立临时目录合并媒体、解码音轨，准备完成后删除临时副本。媒体仅由本机服务在内存中提供。无需登录或交出浏览器 Cookie。来源不可用或播放器缺少视频格式时不会生成播放页。
 
 用本机 Chrome 打开输出的随机网址，选中该标签页提问。也可以直接将此网址交给官方 Chrome 工具。网址是本次会话的访问凭据，请勿公开转发。关闭网页不会结束服务，使用完毕按 Ctrl+C 关闭服务并关闭播放页。
 
-## Companion · 可选桌面缓存
+## Companion · 可选的本机文件交接和桌面音频缓存
+
+Windows x64 安装器默认选择 Browser，只解压 Chrome 扩展。选择 Companion 才注册本机通信程序，明确勾选 Codex 才会写入相应 MCP 配置。安装器不会给 ChatGPT 账号自动安装插件。使用本地 stdio MCP 客户端时，`watch_bilibili` 负责同机 WebM 文件交接。只给它网址会返回读取流程，后续还需要浏览器工具提供原页的指定片段。它不读取个人 Chrome 配置或主动下载 BV。
 
 支持 B 站自动原声无需桌面服务。若单独使用桌面 MCP，再展开扩展的「桌面缓存与 MCP」。本地缓存默认 30 秒，默认不共享。手动开启共享时，本机客户端可多次读取已缓存的原声。只在使用桌面模式时才需要浏览器相应授权。播放器结束、标签页关闭或按下停止会清空缓存。网页未提供唯一播放器时，请关闭视频页或停止缓存。
 

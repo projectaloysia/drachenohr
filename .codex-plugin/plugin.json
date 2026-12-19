@@ -1,0 +1,19 @@
+{
+  "name": "drachensinn",
+  "version": "0.6.1",
+  "description": "Watch Bilibili BV videos with original sound and timestamped WebM clips from the Drachensinn Chrome extension.",
+  "author": {
+    "name": "projectaloysia",
+    "url": "https://github.com/projectaloysia/drachensinn"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Drachensinn",
+    "shortDescription": "观看 B 站原片、听原声和复查时间点",
+    "longDescription": "配合 Drachensinn 0.6.0 或更新版本的 Chrome 扩展，识别用户发来的 BV 视频观看请求。按原片时间读取带原声的 WebM，交给当前会话的视频理解工具。无需共享录音。",
+    "developerName": "projectaloysia",
+    "category": "Productivity",
+    "capabilities": ["读取声画片段", "核对原片时间"],
+    "defaultPrompt": ["看看这个 B 站视频里的画面和声音。"]
+  }
+}

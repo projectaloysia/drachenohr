@@ -11,18 +11,18 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Drachenohr · 龙之耳 Windows 安装程序")]
-[assembly: AssemblyProduct("Drachenohr")]
-[assembly: AssemblyVersion("0.5.1.0")]
+[assembly: AssemblyTitle("Drachensinn · 龙之感知 Windows 安装程序")]
+[assembly: AssemblyProduct("Drachensinn")]
+[assembly: AssemblyVersion("0.6.1.0")]
 
 internal static class Setup {
-    const string Title = "Drachenohr · 龙之耳";
-    const string Marker = ".installed-0.5.1";
+    const string Title = "Drachensinn · 龙之感知";
+    const string Marker = ".installed-0.6.1";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Parent = Path.Combine(Local, "Programs");
-    static readonly string Home = Path.Combine(Parent, "Drachenohr-0.5.1");
-    static readonly string Browser = Path.Combine(Parent, "Drachenohr-Browser-0.5.1");
-    static readonly string App = Path.Combine(Home,"Drachenohr.exe");
+    static readonly string Home = Path.Combine(Parent, "Drachensinn-0.6.1");
+    static readonly string Browser = Path.Combine(Parent, "Drachensinn-Browser-0.6.1");
+    static readonly string App = Path.Combine(Home,"Drachensinn.exe");
     static readonly Encoding Utf8 = new UTF8Encoding(false);
 
     static bool HasCodex() {
@@ -57,7 +57,8 @@ internal static class Setup {
             data.Position = 0;
             using (var zip = new ZipArchive(data, ZipArchiveMode.Read)) {
                 foreach (var item in zip.Entries) {
-                    if (!companion && !item.FullName.StartsWith("extension/", StringComparison.Ordinal)) continue;
+                    if (!companion && (!item.FullName.StartsWith("extension/", StringComparison.Ordinal) ||
+                        item.FullName.StartsWith("extension/watch.", StringComparison.Ordinal))) continue;
                     string name = item.FullName.Replace('/',Path.DirectorySeparatorChar);
                     string dst = Path.GetFullPath(Path.Combine(dir, name));
                     if (!dst.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || name.Contains(":") || Path.IsPathRooted(name))
@@ -89,7 +90,7 @@ internal static class Setup {
             Unpack(dest,true,companion);
             return;
         }
-        string stage = Path.Combine(Parent,"Drachenohr.new-" + Guid.NewGuid().ToString("N"));
+        string stage = Path.Combine(Parent,"Drachensinn.new-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stage);
         try {
             Unpack(stage,false,companion);
@@ -102,13 +103,13 @@ internal static class Setup {
     static void Shortcut(Environment.SpecialFolder folder) {
         string dir = Environment.GetFolderPath(folder);
         if (String.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
-        string link = Path.Combine(dir,"Drachenohr Companion 0.5.1.lnk");
+        string link = Path.Combine(dir,"Drachensinn Companion 0.6.1.lnk");
         if (File.Exists(link)) return;
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic shortcut = shell.CreateShortcut(link);
         shortcut.TargetPath = App;
         shortcut.WorkingDirectory = Home;
-        shortcut.Description = "龙之耳 0.5.1 · 浏览器扩展与可选 MCP 接入";
+        shortcut.Description = "龙之感知 0.6.1 · 浏览器声画扩展与可选本机 MCP";
         shortcut.IconLocation = App + ",0";
         shortcut.Save();
     }
@@ -141,9 +142,9 @@ internal static class Setup {
         return result;
     }
     static void BrowserInstructions(Form f) {
-        var text = "扩展文件已就绪。请在 Chrome 地址栏输入 chrome://extensions/，\n移除旧版扩展，启用「开发者模式」，点击「加载已解压的扩展程序」。\n\n" +
+        var text = "扩展文件已就绪。请在 chrome://extensions/ 启用「开发者模式」，\n点击「加载已解压的扩展程序」。已加载 0.6.1 可跳过。\n\n" +
                    Path.Combine(Browser,"extension") +
-                   "\n\n刷新 B 站视频和 ChatGPT 页面。\n支持的视频原声会自动准备，无需选择时长或复制文字。\n视频页和获准访问的助手可读取原声。\n\n是否复制扩展路径？";
+                   "\n\n刷新 B 站视频页。支持的页面默认提供含原声的 WebM 和独立 WAV。\n网页及获准访问的助手可读取片段，无需开启录音或桌面共享。\n\n是否复制扩展路径？";
         if (MessageBox.Show(f,text,Title,MessageBoxButtons.YesNo,MessageBoxIcon.Information) == DialogResult.Yes) {
             try { Clipboard.SetText(Path.Combine(Browser,"extension")); }
             catch (System.Runtime.InteropServices.ExternalException) { MessageBox.Show(f,"剪贴板正忙，请使用安装窗口中的路径。",Title); }
@@ -169,13 +170,13 @@ internal static class Setup {
             var head = new Panel { BackColor = dark, Bounds = new Rectangle(0,0,565,90) };
             head.Controls.Add(new PictureBox {Image= f.Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(26,18,54,54)});
             head.Controls.Add(new Label {Text=Title, ForeColor=Color.White, Font = new Font(f.Font.FontFamily,16f,FontStyle.Bold), Bounds = new Rectangle(96,15,430,40)});
-            head.Controls.Add(new Label {Text="0.5.1    /    Windows x64    /    仅当前用户", ForeColor=Color.FromArgb(121,245,204), Bounds=new Rectangle(97,53,438,28)});
-            var desc = new Label {Text=detected ? "检测到 Codex。若只用 ChatGPT 网页版，可选 Browser。" : "未检测到 Codex。已选择 Browser，网页版无需桌面组件。", Bounds = new Rectangle(26,108,520,28)};
-            var lite = new RadioButton {Text="Browser    浏览器扩展", Checked=!detected, Bounds = new Rectangle(28,143,510,28)};
-            var liteInfo = new Label {Text="仅解压 Chrome 扩展。不会注册任何本地服务。", ForeColor=teal, Bounds = new Rectangle(47,174,490,25)};
-            var full = new RadioButton {Text="Companion    扩展、桌面助手和本地 MCP 服务", Checked=detected, Bounds = new Rectangle(28,206,510,28)};
+            head.Controls.Add(new Label {Text="0.6.1    /    Windows x64    /    仅当前用户", ForeColor=Color.FromArgb(121,245,204), Bounds=new Rectangle(97,53,438,28)});
+            var desc = new Label {Text=detected ? "检测到 Codex。只看 B 站视频，选择 Browser 即可。" : "B 站原页声画只需浏览器扩展，无需安装桌面组件。", Bounds = new Rectangle(26,108,520,28)};
+            var lite = new RadioButton {Text="Browser    浏览器扩展", Checked=true, Bounds = new Rectangle(28,143,510,28)};
+            var liteInfo = new Label {Text="仅解压 Chrome 扩展。包含 WebM 声画和 WAV 原声。", ForeColor=teal, Bounds = new Rectangle(47,174,490,25)};
+            var full = new RadioButton {Text="Companion    扩展、桌面助手和本地 MCP 服务", Bounds = new Rectangle(28,206,510,28)};
             var fullInfo = new Label {Text="注册或升级 Chrome 本地通信程序，创建本版本的快捷方式。", ForeColor=teal, Bounds = new Rectangle(47,236,490,25)};
-            var check = new CheckBox {Text="为 Codex 添加 drachenohr 服务或升级旧版默认配置", Checked=detected, Bounds = new Rectangle(49,260,490,30)};
+            var check = new CheckBox {Text="为 Codex 添加 drachenohr 服务或升级旧版默认配置", Bounds = new Rectangle(49,260,490,30)};
             var dest = new TextBox {ReadOnly=true, BorderStyle=BorderStyle.FixedSingle, Bounds=new Rectangle(28,305,508,30), BackColor=Color.White};
             var status = new Label {Text="完成后需在 Chrome 手动加载扩展。", Font = new Font(f.Font.FontFamily,9f), Bounds=new Rectangle(26,345,510,30)};
             var bar = new ProgressBar { Visible=false, Style=ProgressBarStyle.Marquee,Bounds=new Rectangle(28,399,270,5)};
@@ -225,10 +226,11 @@ internal static class Setup {
         bool quiet = args.Contains("--quiet");
         try {
             if (quiet) {
-                if (args.Except(new [] {"--quiet","--browser","--companion","--skip-codex"}).Any() ||
-                    (args.Contains("--browser") && args.Contains("--companion"))) return 1;
-                bool codex = !args.Contains("--skip-codex") && HasCodex();
-                bool companion = !args.Contains("--browser") && (args.Contains("--companion") || codex);
+                bool companion = args.Contains("--companion");
+                bool codex = args.Contains("--register-codex");
+                if (args.Except(new [] {"--quiet","--browser","--companion","--skip-codex","--register-codex"}).Any() ||
+                    (args.Contains("--browser") && companion) ||
+                    (codex && (!companion || args.Contains("--skip-codex")))) return 1;
                 return Install(companion,codex,_ => {});
             }
             if (args.Length != 0) return 1;

@@ -1,4 +1,4 @@
-// Drachenohr for Windows. Build with the .NET Framework C# compiler, /codepage:65001.
+// Drachensinn for Windows. Build with the .NET Framework C# compiler, /codepage:65001.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -9,13 +9,14 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.5.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.6.1.0")]
 internal sealed class DrachenohrPanel : Form
 {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
-    const string Demo = "http://127.0.0.1:4318/";
+    const string Demo = "http://127.0.0.1:4318/eye/";
+    const string DemoReady = "Drachenauge 声画切片  " + Demo;
     const string Extensions = "chrome://extensions/";
     static readonly Color Ink = Color.FromArgb(11, 22, 34);
     static readonly Color Paper = Color.FromArgb(237, 247, 251);
@@ -82,7 +83,7 @@ internal sealed class DrachenohrPanel : Form
     }
     public DrachenohrPanel()
     {
-        Text = "Drachenohr Companion  ·  龙之耳";
+        Text = "Drachensinn Companion  ·  龙之感知";
         AutoScaleMode = AutoScaleMode.None;
         using (var g = CreateGraphics()) scale = Math.Max(1f, g.DpiX / 96f);
         StartPosition = FormStartPosition.CenterScreen;
@@ -104,25 +105,25 @@ internal sealed class DrachenohrPanel : Form
                 picture.Disposed += delegate { picture.Image.Dispose(); };
             }
         } catch (Exception) { /* The panel is still useful if an icon is missing. */ }
-        Caption("龙之耳   Companion   0.5.1", 98, 15, 466, 35, 22, Paper, true);
+        Caption("龙之感知   Companion   0.6.1", 98, 15, 466, 35, 22, Paper, true);
         string status;
         try { status = File.ReadAllText(Path.Combine(Root, "codex-status.txt"), Encoding.UTF8).Trim(); }
         catch (Exception) { status = "请确认本机 Codex 已添加 drachenohr 服务。"; }
         Caption(status, 98, 49, 466, 39, 13, Muted);
         Step("01", "加载 Chrome 扩展", 98,
-             "已加载 0.5.1 可跳过。请移除旧版扩展，打开「开发者模式」。\n点击「加载已解压的扩展程序」，粘贴扩展路径并确认。");
+             "已加载 0.6.1 可跳过。打开「开发者模式」。\n点击「加载已解压的扩展程序」，选择扩展路径并确认。");
         ActionButton("打开扩展管理页", 68, 199, 164, OpenExtensions);
         ActionButton("复制扩展路径", 244, 199, 148, CopyPath);
         Step("02", "ChatGPT 网页版   ·   无需 Codex", 254,
-             "刷新 B 站视频和 ChatGPT，正常用 @Chrome 看视频。\n支持的页面会自动准备视频原声，换片时自动清理。");
-        demoButton = ActionButton("打开本地演示", 68, 355, 164, OpenDemo, true);
+             "刷新 B 站视频页，向可使用 Chrome 工具的助手发送 BV 链接。\n默认提供带原声的 WebM 和 WAV，无需录音或桌面共享。");
+        demoButton = ActionButton("打开声画演示", 68, 355, 164, OpenDemo, true);
         ActionButton("打开 ChatGPT", 244, 355, 148, delegate {
             if (!Chrome("https://chatgpt.com/")) Say("请在 Chrome 中打开 https://chatgpt.com/ 。", true);
         });
-        Caption("视频原声自动就绪", 404, 351, 164, 46, 13, Muted);
+        Caption("原页自动准备声画", 404, 351, 164, 46, 13, Muted);
         Step("03", "本机 MCP   ·   可选", 410,
-             "新开一个客户端会话。在视频标签页点击扩展，允许 MCP 读取并\n开始采集。首次使用请允许本地通信，自动连接无需配对码。");
-        Caption("播放满 30 秒后，请助手「调用 hear_latest，描述听到的声音」。\n仅在选择了「手动配对」时才需要复制配对码。", 68, 505, 498, 46, 14, Muted);
+             "接入后新建会话。watch_bilibili 可交接原页 WebM，需要同机的\nChrome 工具和视频理解能力。无需开启桌面音频共享。");
+        Caption("hear_latest 只读取已手动共享的标签页音频。请先在扩展中允许\nMCP 共享并开始采集，连续播放满 30 秒后再读取。", 68, 505, 498, 46, 14, Muted);
         ActionButton("打开使用说明", 68, 565, 164, delegate {
             try { Process.Start(new ProcessStartInfo(Path.Combine(Root, "Windows 使用说明.txt")) { UseShellExecute = true }); }
             catch { Say("请在安装目录中打开 Windows 使用说明.txt。", true); }
@@ -130,7 +131,7 @@ internal sealed class DrachenohrPanel : Form
         ActionButton("复制配对码", 244, 565, 148, CopyKey);
         ActionButton("自动连接设置", 404, 565, 148, ConfigureHost);
         Put(new Panel { BackColor = Line }, 30, 623, 538, 1);
-        notice = Caption("页面内的原声可由网页及获准访问的助手读取。\nMCP 共享期间，客户端可多次读取标签页声音并转交远程模型。", 30, 633, 538, 46, 13, Amber);
+        notice = Caption("页面内的声画片段可由网页及获准访问的助手读取。\nMCP 共享期间，客户端可多次读取标签页声音并转交远程模型。", 30, 633, 538, 46, 13, Amber);
         erase.Tick += delegate { ClearKey(); };
     }
     void ConfigureHost(object sender, EventArgs args)
@@ -239,7 +240,7 @@ internal sealed class DrachenohrPanel : Form
                 StopDemo();
                 var start = new ProcessStartInfo(Path.Combine(Root, "node.exe"), "demo/server.js") {
                     WorkingDirectory = Root, UseShellExecute = false,
-                    CreateNoWindow = true, RedirectStandardOutput = true
+                    CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8
                 };
                 start.EnvironmentVariables.Remove("NODE_OPTIONS");
                 start.EnvironmentVariables.Remove("NODE_PATH");
@@ -247,7 +248,7 @@ internal sealed class DrachenohrPanel : Form
                 var line = child.StandardOutput.ReadLineAsync();
                 var done = await Task.WhenAny(line, Task.Delay(8000));
                 if (IsDisposed || Disposing) return;
-                if (done != line || (await line) != "Drachenohr demo at " + Demo || child.HasExited) {
+                if (done != line || (await line) != DemoReady || child.HasExited) {
                     StopDemo();
                     Say("演示启动失败。请确认本机 4318 端口空闲，或关闭已打开的演示助手。", true);
                     return;

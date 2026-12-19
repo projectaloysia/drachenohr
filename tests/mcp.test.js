@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -54,13 +55,54 @@ async function isolatedBridge(t, secret) {
 
 test('live mode rejects web origins and cannot read without a sharing session', async t => {
   const { client, address } = await isolatedBridge(t);
-  assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ['hear_latest']);
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ['hear_latest', 'watch_bilibili']);
+  const hearing = tools.find(tool => tool.name === 'hear_latest');
+  assert.match(hearing.description, /manually enabled MCP audio sharing/);
+  assert.match(hearing.description, /Bilibili BV.*Drachenauge WebM/);
   const socket = new WebSocket('ws://' + address, { origin: 'https://example.org' });
   const [error] = await once(socket, 'error');
   assert.match(error.message, /401/);
   const denied = await client.callTool({ name: 'hear_latest', arguments: {} });
   assert.equal(denied.isError, true);
   assert.match(denied.content[0].text, /No shared capture/);
+  assert.match(denied.content[0].text, /Drachenauge WebM.*no MCP sharing, tab recording or microphone/);
+  assert.doesNotMatch(denied.content[0].text, /Start capture/i);
+});
+
+test('watch_bilibili binds a one-shot verified file to its BV and session without reading a capture', async t => {
+  const { client } = await isolatedBridge(t);
+  const url = 'https://www.bilibili.com/video/BV1XAULzKEse/';
+  const run = (args) => client.callTool({ name: 'watch_bilibili', arguments: { url, ...args } });
+  const ok = async (args) => {
+    const r = await run(args);
+    assert.ok(!r.isError);
+    return JSON.parse(r.content[0].text);
+  };
+  assert.equal((await ok({})).state, 'needs_page_clip');
+  assert.equal((await run({ url: 'https://example.org/' })).isError, true);
+  const data = await readFile(new URL('../demo/scenes.webm', import.meta.url));
+  const clip = { index: 1, startMs: 0, endMs: 9000, bytes: data.length,
+    sha256: createHash('sha256').update(data).digest('hex') };
+  assert.equal((await run({ clip: { ...clip, startMs: 9000 } })).isError, true);
+  const { receipt, localForm } = await ok({ clip });
+  assert.equal((await ok({ receipt })).state, 'waiting');
+  assert.equal((await run({ url: url + '?p=2', receipt })).isError, true);
+  const body = new URLSearchParams();
+  const text = data.toString('base64');
+  for (let i = 0; i < text.length; i += 190000)
+    body.append('part' + (1 + i / 190000), text.slice(i, i + 190000));
+  const res = await fetch(localForm, {
+    method: 'POST', headers: { Origin: new URL(localForm).origin, 'Sec-Fetch-Site': 'same-origin',
+      'Content-Type': 'application/x-www-form-urlencoded' }, body
+  });
+  assert.equal(res.status, 200);
+  const done = await ok({ receipt });
+  assert.equal(done.state, 'ready');
+  assert.ok((await readFile(done.path)).equals(data));
+  assert.equal((await ok({ receipt, release: true })).state, 'released');
+  await assert.rejects(readFile(done.path), { code: 'ENOENT' });
+  assert.equal((await run({ receipt })).isError, true);
 });
 
 test('manual WebSocket pairing can transfer 300 s to MCP and rejects oversized frames', {

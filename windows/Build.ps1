@@ -1,10 +1,10 @@
-# Run from the Drachenohr source root with PowerShell 7 on Windows x64.
+# Run after npm ci and npm run build from the Drachensinn source root.
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
 $src = $PSScriptRoot
 $root = (Get-Location).ProviderPath
-$workspace = Join-Path $root '.local/v051'
+$workspace = Join-Path $root '.local/v061'
 $work = Join-Path $workspace ('build-' + [guid]::NewGuid().ToString('N').Substring(0,8))
 $payload = Join-Path $work 'payload'
 $dist = Join-Path $workspace 'release'
@@ -14,7 +14,7 @@ if (!(Test-Path -LiteralPath "$root\src\server.js")) {throw 'Start in the source
 & "$src\MakePayload.ps1" -OutputPath $payload
 if (!(Test-Path -LiteralPath "$payload\node.exe")) {throw 'Missing verified runtime.'}
 [IO.Directory]::CreateDirectory($dist) | Out-Null
-$icon = Join-Path $work 'Drachenohr.ico'
+$icon = Join-Path $work 'Drachensinn.ico'
 $images = @(16,32,48,128)
 $writer = [IO.BinaryWriter]::new([IO.File]::Create($icon))
 try {
@@ -38,7 +38,7 @@ try {
 
 $common = @('/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+','/debug-',
     '/reference:System.dll,System.Core.dll,System.Windows.Forms.dll,System.Drawing.dll',"/win32icon:$icon")
-& $csc @common "/out:$payload\Drachenohr.exe" "$src\Panel.cs" "$src\ChromeHost.cs"
+& $csc @common "/out:$payload\Drachensinn.exe" "$src\Panel.cs" "$src\ChromeHost.cs"
 if ($LASTEXITCODE) {throw 'Failed to compile the panel.'}
 & $csc /nologo /codepage:65001 /platform:x64 /target:exe /optimize+ /debug- /reference:System.dll,System.Core.dll,System.Web.Extensions.dll "/out:$payload\Drachenohr.NativeHost.exe" "$src\NativeHost.cs"
 if ($LASTEXITCODE) {throw 'Failed to compile the Chrome Native Messaging host.'}
@@ -53,9 +53,9 @@ function Write-ReleaseArchive([string]$path, [string]$dir, [string[]]$paths) {
             foreach($relative in $paths) {
                 $full = Join-Path $dir $relative
                 $file = Get-Item -LiteralPath $full -Force
-                if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint -or $relative -match '(^|[\\/])(\.git|\.npmrc|\.drachenohr|codex-status\.txt|config\.toml|pairing-key|\.env)([\\/]|$)') { throw "Unexpected path $relative" }
+                if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint -or $relative -match '(^|[\\/])(\.git|\.npmrc|\.drachenohr|\.codex|\.local|codex-status\.txt|config\.toml|pairing-key|\.env(\..*)?)([\\/]|$)') { throw "Unexpected path $relative" }
                 $entry = $zip.CreateEntry($relative.Replace('\','/'),[IO.Compression.CompressionLevel]::Optimal)
-                $entry.LastWriteTime = [DateTimeOffset]'2026-12-17T00:00:00Z'
+                $entry.LastWriteTime = [DateTimeOffset]'2026-12-19T00:00:00Z'
                 $output = $entry.Open()
                 try {
                     $inputFile = [IO.File]::OpenRead($full)
@@ -69,7 +69,7 @@ $paths = @([IO.Directory]::EnumerateFiles($payload,'*',[IO.SearchOption]::AllDir
 Write-ReleaseArchive $archive $payload $paths
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
 [IO.File]::WriteAllText("$work\Payload.cs", ('internal static class Payload { internal const string Hash = "' + $hash + '"; }'))
-$name = 'Drachenohr-Companion-0.5.1-windows-x64.exe'
+$name = 'drachensinn-companion-0.6.1-windows-x64.exe'
 & $csc @common '/reference:Microsoft.CSharp.dll,System.IO.Compression.dll' "/resource:$archive,files.zip" "/out:$dist\$name" "$src\Setup.cs" "$src\ChromeHost.cs" "$work\Payload.cs"
 if ($LASTEXITCODE) {throw 'Failed to compile the installer.'}
 Get-FileHash -LiteralPath "$dist\$name" -Algorithm SHA256 | Format-List Path,Hash

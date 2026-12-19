@@ -55,10 +55,17 @@ export function attachEye(mount, player, parts, load) {
   Object.assign(mount.dataset, { schema, durationMs, segmentCount });
   const header = add(mount, 'div');
   header.className = 'eye-header';
-  add(header, 'strong', '视频片段 · 含原声');
-  add(header, 'span', displayTime(durationMs) + ' · 共 ' + segmentCount + ' 段 · WebM (VP9 + Opus)');
+  const title = add(header, 'strong');
+  title.id = 'drachenauge-title-' + generation;
+  title.setAttribute('role', 'heading');
+  title.setAttribute('aria-level', '2');
+  title.setAttribute('aria-live', 'polite');
+  add(header, 'span', displayTime(durationMs) + ' · 共 ' + segmentCount + ' 段 · VP9 + Opus');
   const follow = button(header, '', () => select(current));
   follow.dataset.playhead = '';
+  const help = add(mount, 'div', '本页的只读 Base64 分块可还原为独立视频文件，无需录音或 MCP 共享。');
+  help.id = 'drachenauge-help-' + generation;
+  mount.setAttribute('aria-describedby', title.id + ' ' + help.id);
   const rail = add(mount, 'div');
   rail.className = 'eye-rail';
   rail.setAttribute('role', 'group');
@@ -106,6 +113,9 @@ export function attachEye(mount, player, parts, load) {
   function show() {
     const clip = segments[selected];
     const { state, generation, index, chunkCount, bytes } = clip;
+    const label = state === 'ready' ? '已就绪' : state === 'error' ? '暂不可用' : '准备中';
+    const heading = '独立 WebM 视频片段（含原声）· 第 ' + index + ' 段' + label;
+    if (title.textContent !== heading) title.textContent = heading;
     mount.dataset.state = state;
     mount.dataset.clip = JSON.stringify({ schema, ...clip });
     retry.hidden = state !== 'error';
@@ -131,8 +141,9 @@ export function attachEye(mount, player, parts, load) {
   function publish() {
     manifest.value = JSON.stringify({ schema, durationMs, segmentCount, segments });
     buttons.forEach((node, i) => {
-      node.dataset.state = segments[i].state;
-      node.setAttribute('aria-pressed', String(i === selected));
+      if (node.dataset.state !== segments[i].state) node.dataset.state = segments[i].state;
+      const pressed = String(i === selected);
+      if (node.getAttribute('aria-pressed') !== pressed) node.setAttribute('aria-pressed', pressed);
     });
   }
 
@@ -206,6 +217,7 @@ export function attachEye(mount, player, parts, load) {
     cache.clear();
     clearFields();
     manifest.value = '';
+    mount.removeAttribute('aria-describedby');
     mount.replaceChildren();
     for (const key of ['schema', 'durationMs', 'segmentCount', 'state', 'segment', 'generation', 'clip'])
       delete mount.dataset[key];

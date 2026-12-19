@@ -1,11 +1,11 @@
 # PowerShell 7 smoke test. Never run the installation entry point or touch HKCU.
 [CmdletBinding()]
-param([string]$Installer = '.local\v051\release\Drachenohr-Companion-0.5.1-windows-x64.exe')
+param([string]$Installer = '.local\v061\release\drachensinn-companion-0.6.1-windows-x64.exe')
 $ErrorActionPreference = 'Stop'
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Get-Item -LiteralPath $Installer).FullName))
-if ($assembly.GetName().Version -ne [version]'0.5.1.0') {throw 'Installer version mismatch'}
+if ($assembly.GetName().Version -ne [version]'0.6.1.0') {throw 'Installer version mismatch'}
 $unpack = $assembly.GetType('Setup').GetMethod('Unpack',[Reflection.BindingFlags]'NonPublic,Static')
-$dir = Join-Path (Get-Location).ProviderPath ('.local\v051\测试 ' + [guid]::NewGuid().ToString('N').Substring(0,8))
+$dir = Join-Path (Get-Location).ProviderPath ('.local\v061\测试 ' + [guid]::NewGuid().ToString('N').Substring(0,8))
 [string]$browser = Join-Path $dir 'Browser'
 [string]$companion = Join-Path $dir 'Companion'
 [IO.Directory]::CreateDirectory($dir) | Out-Null
@@ -14,17 +14,33 @@ $unpack.Invoke($null,@($browser,$true,$false))
 if ((Get-ChildItem -LiteralPath $browser -Force | Where-Object { $_.Name -ne 'extension' })) {throw 'Browser payload contains extra files'}
 $unpack.Invoke($null,@($companion,$false,$true))
 $unpack.Invoke($null,@($companion,$true,$true))
-$files = @(git -c core.quotepath=false ls-files -- extension)
-if ($LASTEXITCODE -or 'extension/manifest.json' -notin $files) {throw 'Run from the source checkout root.'}
+$files = @(Get-ChildItem -LiteralPath 'dist/drachensinn' -File)
+foreach ($name in 'manifest.json','media.js','MEDIABUNNY-LICENSE.txt','encode.js','eye.js') {
+    if ($name -cnotin $files.Name) {throw "Missing browser build output $name"}
+}
+if (@(Get-ChildItem -LiteralPath "$browser\extension" -Force -Recurse).Count -ne $files.Count) {
+    throw 'Unexpected Browser files'
+}
 foreach($file in $files) {
-    $hash = (Get-FileHash -LiteralPath $file).Hash
-    if ((Get-FileHash -LiteralPath (Join-Path $browser $file)).Hash -ne $hash -or (Get-FileHash -LiteralPath (Join-Path $companion $file)).Hash -ne $hash) {
-        throw "Extension file mismatch $file"
+    $hash = (Get-FileHash -LiteralPath $file.FullName).Hash
+    foreach($mode in $browser,$companion) {
+        if ((Get-FileHash -LiteralPath "$mode\extension\$($file.Name)").Hash -ne $hash) {
+            throw "Extension file mismatch $($file.Name)"
+        }
     }
 }
-$popup = Get-Content -Raw -LiteralPath "$browser\extension\popup.html"
-if ($popup -notmatch '<input\b[^>]*id="globalListening"[^>]*>' -or $Matches[0] -match '\bchecked\b') {
-    throw 'Expected the global listening switch to start unchecked.'
+foreach ($file in 'src/server.js','src/desktop-video.js','extension/watch.js','extension/watch.css','extension/watch.html',
+                  '.codex-plugin/plugin.json','skills/drachensinn/SKILL.md',
+                  'skills/drachensinn/references/desktop.md','skills/drachensinn/scripts/receive.mjs') {
+    if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath "$companion\$file").Hash) {
+        throw "Companion file mismatch $file"
+    }
+}
+foreach ($extra in 'dist','tests','.codex','.local','node_modules/esbuild','node_modules/mediabunny','node_modules/playwright-core') {
+    if (Test-Path -LiteralPath "$companion\$extra") {throw "Unexpected payload: $extra"}
+}
+if ([Reflection.AssemblyName]::GetAssemblyName("$companion\Drachensinn.exe").Version -ne [version]'0.6.1.0') {
+    throw 'Panel version mismatch'
 }
 $hostManifest = Get-Content -Raw -LiteralPath "$companion\native-host.json" | ConvertFrom-Json
 if ($hostManifest.name -cne 'org.drachenohr.companion' -or $hostManifest.type -cne 'stdio' -or
@@ -38,6 +54,12 @@ try {
 import assert from 'node:assert/strict';
 import { partition,snapshot } from './extension/timeline.js';
 import { ClipBuffer } from './extension/buffer.js';
+import { watchAssets } from './src/watch.js';
+import { reconstruct } from './skills/drachensinn/scripts/receive.mjs';
+assert.equal(typeof reconstruct, 'function');
+const assets = watchAssets({ demo: true });
+assert.match(assets.get('')[1].toString(), /data-drachenauge/);
+for (const name of ['media.js','encode.js','eye.js']) assert.ok(assets.get(name)[1].length);
 const clips=partition(65480);
 assert.equal(clips.length,7);
 assert.equal(clips.at(-1).end,65480);
@@ -48,7 +70,7 @@ assert.equal(ring.extract(1).range.durationMs, 1000);
 assert.equal(ring.extract().range.durationMs, 1500);
 assert.equal(ring.latest(), null);
 '@ | & .\node.exe --input-type=module -
-    if ($LASTEXITCODE) {throw 'Missing or invalid automatic audio support.'}
+    if ($LASTEXITCODE) {throw 'Missing or invalid packaged media support.'}
 } finally { Pop-Location }
 $marker010 = 'F935CEB43825D830B92B7964A4BC0C8E40A5B07B93113F7EFF5E3B1B6CA3092C'
 $marker020 = '5031408DB32FD162C316848EC2D85873E14F8AFFCDC2BF18D06BB610A2271851'
@@ -57,11 +79,13 @@ $marker030 = '29A62BA0853AF94DB7C3FC000329D25BF20C08D2D79B94C2DAEBD93274D6B520'
 $marker040 = 'F513F805970CF54502222BDA5474CED3BD4CB26E849EDE03F05E2255429B481B'
 $marker041 = 'AD6303FE2E3CE1B5A8E5101DBD6E440800C648B8D0A06320E880DE7628E86511'
 $marker050 = '0DD5F7D585BC09C96A4B5923CC039121FFE4D838431F3911C3CDD405444EB9B7'
-$markers = @{'0.1.0'=$marker010; '0.2.0'=$marker020; '0.2.1'=$marker021; '0.3.0'=$marker030; '0.4.0'=$marker040; '0.4.1'=$marker041; '0.5.0'=$marker050}
+$marker051 = 'BD5F25D6D139D2ABA46D15CA1B3D628B2079EA71BC8613FE2854E7AD4FBAB95A'
+$markers = @{'0.1.0'=$marker010; '0.2.0'=$marker020; '0.2.1'=$marker021; '0.3.0'=$marker030; '0.4.0'=$marker040; '0.4.1'=$marker041; '0.5.0'=$marker050; '0.5.1'=$marker051}
 # Test the registration migration predicate using paths inside the temporary
 # directory. No RegistryKey is opened by this test.
 $upgrade = $assembly.GetType('ChromeHost').GetMethod('CanUpgrade',[Reflection.BindingFlags]'NonPublic,Static')
-foreach ($version in '0.2.0','0.2.1','0.3.0','0.4.0','0.4.1','0.5.0') {
+foreach ($version in ($markers.Keys | Sort-Object)) {
+    if ($version -eq '0.1.0') {continue}
     [string]$oldHost = Join-Path $dir "Drachenohr-$version"
     [IO.Directory]::CreateDirectory($oldHost) | Out-Null
     [string]$oldManifest = "$oldHost\native-host.json"
@@ -75,7 +99,7 @@ foreach ($version in '0.2.0','0.2.1','0.3.0','0.4.0','0.4.1','0.5.0') {
     [IO.File]::AppendAllText($oldManifest,' ')
     if ($upgrade.Invoke($null,@($oldManifest,$companion))) {throw 'Accepted customized host manifest'}
 }
-Write-Output '0.2.0, 0.2.1, 0.3.0, 0.4.0, 0.4.1 and 0.5.0 host migration checks passed without accessing HKCU.'
+Write-Output '0.2.0 through 0.5.1 host migration checks passed without accessing HKCU.'
 $cli = Get-Command codex.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
 $save = @{}
 foreach($name in 'USERPROFILE','HOME','LOCALAPPDATA','APPDATA','PATH','CODEX_HOME','TEMP','TMP') {
@@ -93,6 +117,37 @@ try {
     $env:PATH=''
     [IO.Directory]::CreateDirectory($profileDir) | Out-Null
     [IO.Directory]::CreateDirectory($env:TEMP) | Out-Null
+    Push-Location -LiteralPath $companion
+    try {
+        @'
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+const probe = createServer().listen(0, '127.0.0.1');
+await once(probe,'listening');
+const port = probe.address().port;
+await new Promise(done => probe.close(done));
+const client = new Client({name:'package-test', version:'0.6.1'});
+try {
+  await client.connect(new StdioClientTransport({
+    command: process.execPath, args:['src/server.js'],
+    env:{USERPROFILE:process.env.USERPROFILE, HOME:process.env.HOME, DRACHENOHR_PORT:String(port)}
+  }));
+  assert.equal(client.getServerVersion().version,'0.6.1');
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(t=>t.name).sort(), ['hear_latest','watch_bilibili']);
+  const denied = await client.callTool({name:'hear_latest',arguments:{}});
+  assert.equal(denied.isError,true);
+  assert.match(denied.content[0].text,/Drachenauge WebM/);
+  const link = await client.callTool({name:'watch_bilibili',
+    arguments:{url:'https://www.bilibili.com/video/BV1XAULzKEse/'}});
+  assert.equal(JSON.parse(link.content[0].text).state,'needs_page_clip');
+} finally { await client.close(); }
+'@ | & .\node.exe --input-type=module -
+        if ($LASTEXITCODE) {throw 'Packaged MCP check failed.'}
+    } finally {Pop-Location}
     Assert-CompanionExit 3
     Assert-CompanionExit 0 '--skip-codex'
     if ((Test-Path -LiteralPath "$profileDir\.drachenohr") -or (Test-Path -LiteralPath $env:CODEX_HOME)) {throw 'Unexpected settings created'}
@@ -102,15 +157,16 @@ try {
         $config = Join-Path $env:CODEX_HOME 'config.toml'
         [IO.Directory]::CreateDirectory($env:CODEX_HOME) | Out-Null
         if ($env:CODEX_HOME -ne "$profileDir\.codex") {throw 'Not isolated.'}
+        Write-Output 'Testing Codex registration in the isolated temporary profile only.'
         Assert-CompanionExit 0
         $hash=(Get-FileHash -LiteralPath $config).Hash
         Assert-CompanionExit 0
         if ((Get-FileHash -LiteralPath $config).Hash -ne $hash) {throw 'Changed existing registration'}
-        foreach ($version in '0.1.0','0.2.0','0.2.1','0.3.0','0.4.0','0.4.1','0.5.0') {
+        foreach ($version in ($markers.Keys | Sort-Object)) {
             $legacy = if ($version -eq '0.1.0') { "$profileDir\Programs\Drachenohr" } else { "$profileDir\Programs\Drachenohr-$version" }
             $marker = $markers[$version]
             [IO.Directory]::CreateDirectory($legacy) | Out-Null
-            & $cli mcp add drachenohr -- "$legacy\node.exe" "$legacy\src\server.js"
+            & $cli mcp add drachenohr -- "$legacy\node.exe" "$legacy\src\server.js" | Out-Null
             if ($LASTEXITCODE) {throw 'Cannot prepare legacy registration.'}
             Assert-CompanionExit 3
             [IO.File]::WriteAllText("$legacy\.installed-$version",('0' * 64))
@@ -154,12 +210,12 @@ try {
             if ((Get-FileHash -LiteralPath $config).Hash -ne $hash) {throw 'Changed customization after comments.'}
             [IO.File]::WriteAllBytes($config,$default)
         }
-        & $cli mcp add drachenohr -- node "$profileDir\custom.js"
+        & $cli mcp add drachenohr -- node "$profileDir\custom.js" | Out-Null
         if ($LASTEXITCODE) {throw 'Cannot prepare custom registration.'}
         $hash=(Get-FileHash -LiteralPath $config).Hash
         Assert-CompanionExit 3
         if ((Get-FileHash -LiteralPath $config).Hash -ne $hash) {throw 'Changed customized configuration'}
-        Write-Output 'Isolated registration, repeat, migration from 0.1.0, 0.2.0, 0.2.1, 0.3.0, 0.4.0, 0.4.1 and 0.5.0, comments, disabled and custom settings passed.'
+        Write-Output 'Isolated registration, repeat, migration from 0.1.0 through 0.5.1, comments, disabled and custom settings passed.'
     } else {Write-Output 'Codex CLI unavailable. Skipped CLI tests.'}
 } finally {
     foreach($entry in $save.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key,$entry.Value) }

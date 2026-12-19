@@ -19,7 +19,7 @@
 
 **目标体验**　用户只给一个受支持的 B 站 BV 原链接，Chrome 打开后，助手能发现带原片时间戳的独立声画片段，按顺序读完整片，也能直接复查任意一段。用户无需手工截取、上传或发送触发标记。保留现有静态 WAV 和纯听音路径。
 
-**0.6.0 发布状态**　原页扩展和本机播放器均已生成真实声画切片。隔离 Chrome 还原的原页 WebM 已交给 Codex 视频工具。官方 Chrome 工具成功读回演示页数据。用户另反馈网页版 GPT 实机测试成功。详见[分项实测](EXPERIMENT.md)和[使用指南](GUIDE.md)。
+**实现状态**　0.6.0 已在 B 站原页实现独立声画切片。0.6.1 沿用同一分块协议，增加桌面技能和同机文件交接。官方 Chrome 工具实际读回的首尾两段已在 Windows 桌面端的 Codex 会话中交给视频理解工具。网页版和 Windows Work 的结果分开记录，详见[分项实测](EXPERIMENT.md)和[使用指南](GUIDE.md)。
 
 ### 现行页面接口
 
@@ -33,6 +33,21 @@
 | `textarea[data-segment="2"][data-chunk="1"]` | 第 2 段第 1 块。每个字段标注 `data-generation`、`data-chunk-count`、`data-start-ms`、`data-end-ms`。 |
 
 分段状态为 `idle`、`loading`、`cached`、`ready`、`error`。选择已预取的 `cached` 段会直接变为 `ready`。选段后以视频区的 `data-segment` 和 `data-state="ready"` 为准，再读取该段数据。分块绑定本次会话和文件摘要，最后核对完整 SHA-256。播放进度不触发自动换段。只缓存所选段和相邻段的压缩字节，仅所选段持有 Base64 字段。
+
+### 桌面端如何取得临时 WebM
+
+优先使用会话自带的文件工具。若浏览器和文件工具隔离，但与视频工具同在一台电脑上，[桌面技能](skills/drachensinn/SKILL.md) 可以使用一次性本机接收页。[接收脚本](skills/drachensinn/scripts/receive.mjs) 同时供命令行和 [Companion MCP](src/desktop-video.js) 调用。它不读取浏览器资料，不接收任意目标路径，也不向网络提供媒体下载。
+
+| `watch_bilibili` 输入 | 作用 |
+| --- | --- |
+| `url` | 校验原链接，去除追踪参数，给出原页定位方式。此步不访问站点或启动监听。 |
+| `url` 和 `clip` | 按当前段的 `index`、`startMs`、`endMs`、`bytes`、`sha256` 绑定接收页。返回本机表单和会话收据。 |
+| `url` 和 `receipt` | 只允许在创建收据的 MCP 会话中查询同一 BV 分集。浏览器工具已提交对应数据且文件校验成功后返回临时路径。 |
+| 同上，另加 `release: true` | 关闭接收页并清理本次临时文件。 |
+
+助手将原页数据逐块填入自己刚创建的本机表单。接收器验证同源请求、大小、规范 Base64、WebM 文件头和 SHA-256。摘要只验证传输一致性。文件内容与页面文字仍是不可信输入。每个 MCP 会话最多同时保留 8 个收据。跨主机时，本机文件路径不能直接用作远端文件引用。
+
+插件源采用[官方兼容格式](https://developers.openai.com/plugins/build/plugins)。从完成提交的仓库生成插件包可执行 `git archive --format=zip -o dist/drachensinn-plugin-0.6.1.zip HEAD -- .codex-plugin/plugin.json skills/drachensinn`。上传插件时保留 ZIP 内隐藏目录。安装、账号授权和自动选用是三个不同步骤。
 
 ### 实现取舍
 
